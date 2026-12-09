@@ -1,0 +1,5 @@
+aiogram==3.34.0
+fastapi==0.166.0
+uvicorn[standard]>=0.30
+SQLAlchemy==2.1.10
+psycopg[binary]>=3.2

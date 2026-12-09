@@ -1,0 +1,22 @@
+services:
+  - type: web
+    name: barsik-bot
+    runtime: python
+    plan: free
+    region: frankfurt
+    buildCommand: pip install -r requirements.txt
+    startCommand: uvicorn main:app --host 0.0.0.0 --port $PORT
+    healthCheckPath: /health
+    envVars:
+      - key: BOT_TOKEN
+        sync: false
+      - key: DATABASE_URL
+        sync: false
+      - key: ADMIN_IDS
+        sync: false
+      - key: REMIND_HOUR
+        value: "19"
+      - key: WEBHOOK_SECRET
+        generateValue: true
+      - key: CRON_KEY
+        generateValue: true
