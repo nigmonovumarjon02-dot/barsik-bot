@@ -37,7 +37,7 @@ button:focus-visible{outline:3px solid var(--sky);outline-offset:2px}
 <header class="wrap" style="padding-bottom:0">
   <div class="top">
     <div><h1>Барсик</h1><div class="stage" id="stage">Котёнок · 1-bosqich</div></div>
-    <div class="pill"><span id="streak" title="Ketma-ket kunlar">0 kun</span><span id="foodCount" title="Ovqatlar">0 ovqat</span></div>
+    <div class="pill"><span title="Daraja">B1</span><span id="streak" title="Ketma-ket kunlar">0 kun</span><span id="foodCount" title="Ovqatlar">0 ovqat</span></div>
   </div>
 </header>
 
@@ -136,9 +136,16 @@ h2.sec{font-size:19px;margin:20px 0 4px}
     <div class="bar"><span>O'sish</span><div class="t"><i id="gBar" style="background:var(--plumbg)"></i></div><em id="gVal"></em></div>
   </div>
   <div class="acts">
-    <button class="act" id="aFood"><svg viewBox="0 0 40 40"><path d="M6 20c6-9 18-11 26-2l4-5v14l-4-5c-8 9-20 7-26-2z" fill="var(--ginger)"/><circle cx="14" cy="18" r="2" fill="#fff"/></svg>Ovqat topish<small>5 ta savol</small></button>
+    <button class="act" id="aFood"><svg viewBox="0 0 40 40"><path d="M6 20c6-9 18-11 26-2l4-5v14l-4-5c-8 9-20 7-26-2z" fill="var(--ginger)"/><circle cx="14" cy="18" r="2" fill="#fff"/></svg>Ovqat topish<small>aralash 6 savol</small></button>
     <button class="act" id="aPlay"><svg viewBox="0 0 40 40"><circle cx="20" cy="20" r="13" fill="var(--sky)"/><path d="M9 15q11 6 22 0M9 25q11-6 22 0" stroke="#fff" stroke-width="2.5" fill="none"/></svg>O'ynash<small>juftlik o'yini</small></button>
     <button class="act" id="aTalk"><svg viewBox="0 0 40 40"><path d="M6 8h28v18H18l-8 7v-7H6z" fill="var(--plumbg)"/><circle cx="14" cy="17" r="2.2" fill="#fff"/><circle cx="20" cy="17" r="2.2" fill="#fff"/><circle cx="26" cy="17" r="2.2" fill="#fff"/></svg>Gaplashish<small>Барсик gapiradi</small></button>
+  </div>
+  <h2 class="sec">Soʻz oʻyinlari</h2>
+  <p class="hint" id="learned"></p>
+  <div class="games" id="games">
+    <button class="game" data-g="build"><b>Gap tuzish</b><small>Soʻzlardan ruscha gap yigʻing</small></button>
+    <button class="game" data-g="spell"><b>Harflardan soʻz</b><small>Maʼnosiga qarab soʻzni tering</small></button>
+    <button class="game" data-g="cloze"><b>Boʻsh joy</b><small>Gapga mos shaklni tanlang</small></button>
   </div>
   <h2 class="sec">Ovqatlar</h2>
   <p class="hint" id="invHint">Ovqatni bosing — Барсик yeydi.</p>
@@ -159,7 +166,7 @@ h2.sec{font-size:19px;margin:20px 0 4px}
 </style>
 <section class="wrap" id="lessons" hidden>
   <h2 style="font-size:28px;margin-top:8px">Darslar</h2>
-  <p class="hint">Har kuni 15 ta so'z. Mashqda 6 tadan ko'p to'g'ri javob bersangiz, keyingi kun ochiladi va Барсик sovg'a oladi.</p>
+  <p class="hint">Har kuni 15 ta soʻz (B1). Mashqda gap tuzish, harflardan soʻz va boʻsh joy savollari aralash chiqadi. 6 tadan koʻp toʻgʻri javob bersangiz, keyingi kun ochiladi.</p>
   <div class="days" id="days"></div>
 </section>
 
@@ -186,6 +193,18 @@ h2.sec{font-size:19px;margin:20px 0 4px}
 .tiles{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin-top:16px}
 .tile{background:var(--card);border:2px solid var(--line);border-radius:16px;padding:12px 8px;font-weight:800;min-height:64px;font-size:15.5px}
 .tile.sel{border-color:var(--sky)}.tile.gone{visibility:hidden}.tile.no{border-color:var(--bad)}
+.games{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin-top:8px}
+.game{background:var(--plumbg);color:#fff;border-radius:18px;padding:14px 10px;text-align:left;display:grid;gap:4px;align-content:start;min-height:96px}
+.game b{font-family:Rubik,Nunito,sans-serif;font-size:16px;line-height:1.15}.game small{font-size:12.5px;opacity:.85;line-height:1.3}
+@media(max-width:380px){.games{grid-template-columns:1fr}.game{min-height:0}}
+.ans{min-height:64px;border:2px dashed var(--line);border-radius:16px;padding:8px;display:flex;flex-wrap:wrap;gap:8px;align-content:flex-start;margin-bottom:14px}
+.ans.ok{border:2px solid var(--ok)}.ans.no{border:2px solid var(--bad)}
+.ans .ph{color:var(--mute);font-size:14px;padding:10px 4px}
+.pool{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:6px;min-height:44px}
+.tl{background:var(--card);border:2px solid var(--line);border-radius:12px;padding:6px 12px;font-weight:800;font-size:17px;min-height:44px;min-width:44px}
+.tl.on{border-color:var(--sky)}.tl.gone{visibility:hidden;display:inline-block}
+.spell .tl{text-transform:none;font-family:Rubik,Nunito,sans-serif;font-size:20px;padding:6px 0;width:44px;text-align:center}
+.next:disabled{opacity:.45}
 .res{text-align:center;padding-top:28px}.res h3{font-size:30px;margin:10px 0}
 </style>
 <div class="ov" id="ov" hidden role="dialog" aria-modal="true" aria-labelledby="ovT">
@@ -258,6 +277,7 @@ function render(){
   $('inv').innerHTML=FOODS.filter(f=>S.food[f[0]]).map(f=>`<button class="chip" data-f="${esc(f[0])}"><i>${S.food[f[0]]}</i>${esc(f[0])} <small>${esc(f[1])}</small></button>`).join('');
   $('invHint').textContent=fc?'Ovqatni bosing — Барсик yeydi.':'Ovqat yoʻq. «Ovqat topish» orqali savollarga javob bering.';
   $('ward').innerHTML=ACC.map(a=>{const ok=S.g>=a[3];return `<button data-a="${a[0]}" aria-pressed="${S.wear===a[0]}" ${ok?'':'disabled'}>${esc(a[1])} · ${esc(a[2])}${ok?'':' — '+a[3]}</button>`}).join('');
+  const L=S.lv?Object.values(S.lv).filter(v=>v>=4).length:0;$('learned').textContent='Oʻrganilgan: '+L+' / '+W.length+' · xato qilgan soʻzlaringiz koʻproq chiqadi';
   renderDays();
 }
 function grow(n){const before=stage();S.g+=n;if(stage()>before){setTimeout(()=>{say('grow');hop()},400)}}
@@ -271,36 +291,83 @@ $('cat').addEventListener('click',()=>{S.m=clamp(S.m+3);say(mood());hop();save()
 $('aTalk').addEventListener('click',()=>{say(mood());hop()});
 
 /* --- savollar --- */
+W.forEach((w,i)=>w.i=i);
+const plain=s=>s.replace(/́/g,'');
+const lvl=w=>(S.lv&&S.lv[w.i])||0;
+const learn=(w,ok)=>{S.lv=S.lv||{};const v=lvl(w);S.lv[w.i]=ok?Math.min(5,v+1):Math.max(0,v-2)};
+const wpick=pool=>{const ws=pool.map(w=>6-lvl(w));let r=Math.random()*ws.reduce((a,b)=>a+b,0);for(let k=0;k<pool.length;k++){r-=ws[k];if(r<=0)return pool[k]}return pool[pool.length-1]};
+const toks=s=>s.split(/\s+/).filter(Boolean);
+const isPh=w=>/[.!?…]$/.test(w.ru)||(w.ru.includes(' ')&&!w.ru.includes(' / '));
+const PUN=/[«»().,!?…:;—]/g;
+function stemAt(sent,w){
+  const heads=w.ru.split(' / ').map(x=>plain(x.split(' ')[0]).toLowerCase().replace(/(ться|тись|ть|ти|сь|ся)$/,''));
+  let best=-1,bl=0;
+  toks(sent).forEach((t,k)=>{const p=plain(t).toLowerCase().replace(PUN,'');heads.forEach(h=>{let n=0;while(n<h.length&&n<p.length&&h[n]===p[n])n++;if(n>bl&&n>=Math.min(4,h.length)){bl=n;best=k}})});
+  return best}
 const known=()=>{let n=0;while(n<DAYS&&S.days[n]>=6)n++;return Math.min(DAYS-1,n)};
 const poolFor=d=>d==null?W.slice(0,(known()+1)*PER):W.slice(d*PER,d*PER+PER);
-function makeQ(pool){
-  const w=pick(pool),r=Math.random();
+function qMC(pool,w){
+  const r=Math.random();
   if(w.p&&r<.45){const k=Math.random()<.5?0:1;const e=w.e[k];
-    return{kind:'Qaysi gap mos keladi?',t:'«'+e[1]+'»',s:1,opts:shuf([w.e[0][0],w.e[1][0]]),ans:e[0],ex:'1 — '+w.p[0]+', 2 — '+w.p[1]}}
-  const ph=x=>/[.!?]$/.test(x.ru);let others=shuf(pool.filter(x=>x!==w&&ph(x)===ph(w)));if(others.length<3)others=others.concat(shuf(W.filter(x=>x!==w&&ph(x)===ph(w)&&!others.includes(x))));others=others.slice(0,3);
-  if(r<.72)return{kind:'Tarjimasini toping',t:w.ru,opts:shuf([w.uz,...others.map(o=>o.uz)]),ans:w.uz,ex:w.e[0][0]};
-  return{kind:'Ruschasini toping',t:w.uz,s:1,opts:shuf([w.ru,...others.map(o=>o.ru)]),ans:w.ru,ex:w.e[0][0]};
+    return{type:'mc',w,kind:'Qaysi gap mos keladi?',t:'«'+e[1]+'»',s:1,opts:shuf([w.e[0][0],w.e[1][0]]),ans:e[0],ex:'1 — '+w.p[0]+', 2 — '+w.p[1]}}
+  let others=shuf(pool.filter(x=>x!==w&&isPh(x)===isPh(w)));if(others.length<3)others=others.concat(shuf(W.filter(x=>x!==w&&isPh(x)===isPh(w)&&!others.includes(x))));others=others.slice(0,3);
+  if(r<.72)return{type:'mc',w,kind:'Tarjimasini toping',t:w.ru,opts:shuf([w.uz,...others.map(o=>o.uz)]),ans:w.uz,ex:w.e[0][0]};
+  return{type:'mc',w,kind:'Ruschasini toping',t:w.uz,s:1,opts:shuf([w.ru,...others.map(o=>o.ru)]),ans:w.ru,ex:w.e[0][0]};
 }
+function qCloze(pool,w){
+  if(isPh(w))return null;const e=pick(w.e)[0],k=stemAt(e,w);if(k<0)return null;
+  const ts=toks(e),m=ts[k].match(/^([«(]*)(.*?)([.,!?»)…:;]*)$/),ans=m[2];
+  const seen=new Set([plain(ans).toLowerCase()]),opts=[];
+  for(const x of shuf(W)){if(opts.length>=3)break;if(x===w||isPh(x))continue;const e2=pick(x.e)[0],k2=stemAt(e2,x);if(k2<0)continue;const t=toks(e2)[k2].replace(PUN,''),key=plain(t).toLowerCase();if(seen.has(key))continue;seen.add(key);opts.push(t)}
+  if(opts.length<3)return null;
+  return{type:'mc',w,kind:"Boʻsh joyni toʻldiring",t:ts.map((t,j)=>j===k?m[1]+'_____'+m[3]:t).join(' '),s:1,hint:w.uz,opts:shuf([ans,...opts]),ans,ex:e}}
+function qBuild(pool,w){
+  const e=pick(w.e)[0],ts=toks(e);if(ts.length<3||ts.length>9)return null;
+  return{type:'build',w,kind:'Gapni tuzing',t:isPh(w)?w.uz:'«'+w.uz+'» — '+(w.ru.split(' / ')[0]),s:1,parts:ts,ans:ts.join(' '),ex:e}}
+function qSpell(pool,w){
+  if(isPh(w)||w.ru.includes(' '))return null;const word=plain(w.ru);if(word.length<3||word.length>11)return null;
+  return{type:'spell',w,kind:'Harflardan soʻz yigʻing',t:w.uz,s:1,parts:[...word],ans:word,ex:w.ru+' — '+w.e[0][0]}}
+const GEN={mix:[qMC,qCloze,qBuild,qSpell,qCloze,qBuild],mc:[qMC],cloze:[qCloze],build:[qBuild],spell:[qSpell]};
+function makeQ(pool,mode){
+  for(let t=0;t<40;t++){const w=wpick(pool),q=pick(GEN[mode]||GEN.mix)(pool,w);if(q)return q}
+  for(let t=0;t<200;t++){const w=wpick(W),q=pick(GEN[mode]||GEN.mix)(W,w);if(q)return q}
+  return qMC(pool,wpick(pool))}
 let ovClose=null;
 function openOv(title,onClose){$('ovT').textContent=title;$('ov').hidden=false;document.body.style.overflow='hidden';ovClose=onClose||null;$('ovX').focus()}
 function closeOv(){$('ov').hidden=true;document.body.style.overflow='';$('ovB').innerHTML='';const f=ovClose;ovClose=null;if(f)f();render()}
 $('ovX').addEventListener('click',closeOv);
 document.addEventListener('keydown',e=>{if(e.key==='Escape'&&!$('ov').hidden)closeOv()});
-function quiz(title,pool,n,done){
-  let i=0,right=0,q;openOv(title);
-  const draw=()=>{q=makeQ(pool);
-    $('ovB').innerHTML=`<div class="prog"><i style="width:${i/n*100}%"></i></div><div class="q">${i+1}/${n} · ${esc(q.kind)}</div><p class="qt ${q.s?'s':''}">${esc(q.t)}</p><div class="opts">${q.opts.map((o,k)=>`<button class="opt" data-k="${k}">${esc(o)}</button>`).join('')}</div><div class="fb" id="fb" aria-live="polite"></div>`};
-  $('ovB').onclick=e=>{const b=e.target.closest('.opt');
-    if(b&&!$('ovB').querySelector('.ok')){const ok=q.opts[b.dataset.k]===q.ans;
-      $('ovB').querySelectorAll('.opt').forEach((x,k)=>{if(q.opts[k]===q.ans)x.classList.add('ok')});if(!ok)b.classList.add('no');
-      if(ok){right++;const f=pick(FOODS);S.food[f[0]]=(S.food[f[0]]||0)+1;}
-      $('fb').innerHTML=(ok?'<span style="color:var(--ok)">Toʻgʻri! +1 ovqat</span>':'<span style="color:var(--bad)">Notoʻgʻri.</span>')+`<div style="color:var(--mute);font-weight:600;font-size:14px">${esc(q.ex)}</div><button class="next" id="nx">${i+1<n?'Keyingisi':'Natija'}</button>`;$('nx').focus();return}
+function quiz(title,pool,n,done,mode){
+  let i=0,right=0,q,built=[],order=[],answered=false;openOv(title);
+  const tiles=()=>{const sep=q.type==='spell'?'':' ';
+    $('ans').innerHTML=built.length?built.map((k,j)=>`<button class="tl on" data-b="${j}">${esc(q.parts[k])}</button>`).join(''):'<span class="ph">'+(q.type==='spell'?'Harflarni bosing':'Soʻzlarni bosing')+'</span>';
+    $('pl').innerHTML=order.map(k=>built.includes(k)?`<span class="tl gone">${esc(q.parts[k])}</span>`:`<button class="tl" data-p="${k}">${esc(q.parts[k])}</button>`).join('');
+    $('chk').disabled=built.length!==q.parts.length};
+  const draw=()=>{q=makeQ(pool,mode);built=[];answered=false;
+    const head=`<div class="prog"><i style="width:${i/n*100}%"></i></div><div class="q">${i+1}/${n} · ${esc(q.kind)}</div><p class="qt ${q.s?'s':''}">${esc(q.t)}</p>${q.hint?`<p class="hint" style="margin:-10px 0 14px">${esc(q.hint)}</p>`:''}`;
+    if(q.type==='mc'){$('ovB').innerHTML=head+`<div class="opts">${q.opts.map((o,k)=>`<button class="opt" data-k="${k}">${esc(o)}</button>`).join('')}</div><div class="fb" id="fb" aria-live="polite"></div>`;return}
+    order=q.parts.map((_,k)=>k);do{order=shuf(order)}while(q.parts.length>2&&order.every((v,k)=>q.parts[v]===q.parts[k]));
+    $('ovB').innerHTML=head+`<div class="ans ${q.type}" id="ans"></div><div class="pool ${q.type}" id="pl"></div><button class="next" id="chk">Tekshirish</button><div class="fb" id="fb" aria-live="polite"></div>`;tiles()};
+  const result=ok=>{answered=true;learn(q.w,ok);
+    if(ok){right++;const f=pick(FOODS);S.food[f[0]]=(S.food[f[0]]||0)+1;}
+    $('fb').innerHTML=(ok?'<span style="color:var(--ok)">Toʻgʻri! +1 ovqat</span>':'<span style="color:var(--bad)">Notoʻgʻri.</span>')+(q.type!=='mc'&&!ok?`<div style="font-weight:800;margin-top:4px">${esc(q.type==='spell'?q.w.ru:q.ans)}</div>`:'')+`<div style="color:var(--mute);font-weight:600;font-size:14px">${esc(q.ex)}</div><button class="next" id="nx">${i+1<n?'Keyingisi':'Natija'}</button>`;$('nx').focus()};
+  $('ovB').onclick=e=>{
+    if(!answered&&q.type!=='mc'){const p=e.target.closest('[data-p]'),b=e.target.closest('[data-b]');
+      if(p){built.push(+p.dataset.p);tiles();return}
+      if(b){built.splice(+b.dataset.b,1);tiles();return}
+      if(e.target.id==='chk'&&built.length===q.parts.length){const sep=q.type==='spell'?'':' ',got=built.map(k=>q.parts[k]).join(sep);
+        $('ans').classList.add(got===q.ans?'ok':'no');$('chk').remove();$('pl').innerHTML='';result(got===q.ans);return}}
+    const b=e.target.closest('.opt');
+    if(b&&!answered){const ok=q.opts[b.dataset.k]===q.ans;
+      $('ovB').querySelectorAll('.opt').forEach((x,k)=>{if(q.opts[k]===q.ans)x.classList.add('ok')});if(!ok)b.classList.add('no');result(ok);return}
     if(e.target.id==='nx'){i++;if(i<n)draw();else{mark();const extra=done?done(right):'';save();
       $('ovB').innerHTML=`<div class="res"><svg viewBox="0 0 120 100" width="120"><path d="M38 94C30 74 34 52 46 42C40 36 38 26 40 14L50 24H70L80 14C82 26 80 36 74 42C86 52 90 74 82 94Z" fill="#e38a3f"/><path d="M82 92C100 92 108 80 100 72" stroke="#da7b33" stroke-width="7" fill="none" stroke-linecap="round"/><path d="M50 32l6 3M70 32l-6 3" stroke="#2e1c10" stroke-width="2.5" stroke-linecap="round"/></svg><h3>${right} / ${n}</h3><p>Барсик uchun ${right} ta ovqat topdingiz.</p>${extra}<button class="next" id="cl">Барсикка qaytish</button></div>`}}
     if(e.target.id==='cl')closeOv()};
   draw();
 }
-$('aFood').addEventListener('click',()=>quiz('Ovqat topish',poolFor(null),5));
+$('aFood').addEventListener('click',()=>quiz('Ovqat topish',poolFor(null),6,null,'mix'));
+$('games').addEventListener('click',e=>{const b=e.target.closest('[data-g]');if(!b)return;const g=b.dataset.g;
+  quiz({build:'Gap tuzish',spell:'Harflardan soʻz',cloze:'Boʻsh joyni toʻldiring'}[g],poolFor(null),6,null,g)});
 
 /* --- juftlik o'yini --- */
 $('aPlay').addEventListener('click',()=>{
@@ -328,7 +395,7 @@ $('days').addEventListener('click',e=>{const b=e.target.closest('[data-d]');if(!
   $('ovB').innerHTML='<button class="next" id="go" style="margin-top:14px">Mashq qilish · 8 savol</button><div class="words">'+ws.map(w=>`<div class="w"><b>${esc(w.ru)}</b> ${w.g?'<em style="color:var(--mute);font-size:12.5px">'+esc(w.g)+'</em>':''}<div class="uz">${esc(w.uz)}</div>${w.e.map(e=>`<p>${esc(e[0])} ${e[1]?'<em>'+esc(e[1])+'</em>':''}</p>`).join('')}</div>`).join('')+'</div>';
   $('ovB').onclick=e=>{if(e.target.id==='go'){$('ov').hidden=true;quiz((d+1)+'-kun mashqi',ws,8,r=>{const was=S.days[d]>=6;S.days[d]=Math.max(S.days[d]||0,r);
     if(r>=6&&!was){grow(20);S.m=clamp(S.m+10);return '<p><b>Kun tugatildi!</b> Барсик +20 oʻsish oldi. Keyingi kun ochildi.</p>'}
-    return r>=6?'':'<p>Keyingi kun ochilishi uchun kamida 6 ta toʻgʻri javob kerak.</p>'})}}});
+    return r>=6?'':'<p>Keyingi kun ochilishi uchun kamida 6 ta toʻgʻri javob kerak.</p>'},'mix')}}});
 
 function tab(home){$('home').hidden=!home;$('homeMore').hidden=!home;$('lessons').hidden=home;$('tHome').setAttribute('aria-current',home?'page':'false');$('tLes').setAttribute('aria-current',home?'false':'page');scrollTo(0,0)}
 $('tHome').addEventListener('click',()=>tab(true));$('tLes').addEventListener('click',()=>tab(false));
