@@ -52,13 +52,8 @@ h2.sec{font-size:17px;margin:22px 0 8px;font-weight:800}
 
 /* papkalar */
 .folders{display:grid;gap:10px;margin-top:10px}
-.fold{background:var(--card);border:1px solid var(--line);border-radius:20px;padding:16px;text-align:left;display:grid;grid-template-columns:56px 1fr auto;gap:4px 14px;align-items:center;box-shadow:var(--shadow);width:100%}
-.fold .fx{grid-row:1/5;width:56px;height:56px;border-radius:16px;display:grid;place-items:center;background:linear-gradient(145deg,var(--fc),#0b1a33);color:#fff;box-shadow:0 6px 18px #0006}.fold .fx svg.i{width:28px;height:28px}
-.fold .ar{grid-row:1/5;grid-column:3;color:#5f7a9e;font-size:22px}.fold>b,.fold>small,.fold>.pt,.fold>.pb{grid-column:2}
 
-.fold b{font-size:18px;line-height:1.2}.fold small{color:var(--mute);font-size:13px;line-height:1.35}
-.fold .pb{height:5px;background:var(--line);border-radius:99px;overflow:hidden;margin-top:6px}.fold .pb i{display:block;height:100%;background:var(--fc)}
-.fold .pt{font-size:12.5px;font-weight:800;color:var(--mute)}
+
 .back{color:var(--acc);font-weight:800;font-size:15px;padding:0 2px;margin-top:4px}
 .wl{display:grid;gap:8px;margin-top:12px}
 .wi{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:10px 12px;display:grid;grid-template-columns:1fr auto;gap:2px 8px}
@@ -131,6 +126,20 @@ details.acc ul{margin:0;padding:0 14px 12px 32px;color:#dce8f8}details.acc li{ma
 .hi b{display:block;font-size:14px;font-weight:700;line-height:1.3}.hi small{color:var(--mute);font-size:12.5px}
 .hi .d{font-weight:800;color:#9fb4d1;font-size:13px;font-variant-numeric:tabular-nums}
 .hi .pbtn.on{background:#e0453a}
+.bn{position:relative;display:block;width:100%;min-height:178px;border-radius:26px;overflow:hidden;text-align:left;padding:16px 18px 18px;color:#fff;border:1px solid #ffffff1c;box-shadow:0 14px 34px #00000070;isolation:isolate}
+.bn::before{content:"";position:absolute;inset:0;background:var(--g);z-index:-2}
+.bn::after{content:"";position:absolute;inset:0;background:radial-gradient(260px 200px at 85% 40%,#ffffff22,transparent 70%);z-index:-1}
+.bn .tag{display:inline-block;background:#ffffffe6;color:#0c1f3a;font-weight:800;font-size:12.5px;border-radius:99px;padding:5px 12px}
+.bn h3{font-size:22px;font-weight:800;line-height:1.15;margin:12px 0 6px;max-width:60%;letter-spacing:-.2px}
+.bn h3 em{font-style:normal;color:#ffd36b}
+.bn p{margin:0;font-size:13px;color:#d4e4fb;max-width:60%;line-height:1.35;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.bn .ft{display:flex;align-items:center;gap:12px;margin-top:14px;position:relative;z-index:1}
+.bn .go{flex:none;width:44px;height:44px;border-radius:50%;border:2px solid #ffffffcc;display:grid;place-items:center}
+.bn .go svg.i{width:20px;height:20px;stroke-width:2.2}
+.bn .st{font-size:12.5px;font-weight:800;color:#bfe0ff}
+.bn .st.ok{color:#8ff0b8}
+.bn .art{position:absolute;right:-6px;top:50%;transform:translateY(-50%);width:46%;max-width:200px;height:auto;pointer-events:none;filter:drop-shadow(0 12px 18px #0007)}
+.bn:active{transform:scale(.985)}
 /* qoida */
 .rule{margin-top:14px}
 .rule .q{font-family:"PT Serif",serif;font-size:22px;font-weight:700}
@@ -414,9 +423,9 @@ function renderHome(){renderPad();renderSets();renderHero();
   const padDone=ALL.filter(q=>lvl(q)>=4).length,wDone=ALLW.filter(w=>wl(w)>=4).length;
   const pr=CASES.map(c=>S.res[c.k]).filter(Boolean);const pAvg=pr.length?Math.round(pr.reduce((a,r)=>a+r.best,0)/pr.length):0;
   const TT=topicToday(),sent=S.sp&&S.sp[today()],nSp=Object.keys(S.sp||{}).length;
-  $('folders').innerHTML=`<button class="fold" data-f="speak" style="--fc:#2f7fe6"><span class="fx">${I(IC.mic)}</span><b>Говорение</b><small>Тема дня: ${esc(TT.c)} · ответ голосом 1,5–2 мин</small><span class="pt" style="color:${sent?'var(--ok)':'#9cc7ff'}">${sent?'✓ Сегодня отправлено':'Ждёт вашего ответа'}${nSp?' · записей: '+nSp:''}</span><span class="ar">›</span></button>
-   <button class="fold" data-f="pad" style="--fc:#3b6fd0"><span class="fx">${I(IC.book2)}</span><b>Падежи</b><small>6 падежей · ${ALL.length} предложений · тесты и правила</small><span class="pt">Пройдено: ${pr.length}/6${pr.length?' · в среднем '+pAvg+'%':''}</span><span class="pb"><i style="width:${padDone/ALL.length*100}%"></i></span><span class="ar">›</span></button>
-   <button class="fold" data-f="words" style="--fc:#1f9bb5"><span class="fx">${I(IC.cards)}</span><b>Словарь</b><small>${TOP.length+1} тем · ${ALLW.length} слов · карточки и тесты</small><span class="pt">Выучено: ${wDone} / ${ALLW.length}</span><span class="pb"><i style="width:${wDone/ALLW.length*100}%"></i></span><span class="ar">›</span></button>`;
+  $('folders').innerHTML=`<button class="bn" data-f="speak" style="--g:linear-gradient(135deg,#1e5fd8 0%,#123a8a 55%,#0b1d45 100%)"><span class="tag">Тема дня · ${esc(TT.c)}</span><h3>Говорите <em>2 минуты</em> в день</h3><p>${esc(TT.q)}</p>${ART.mic}<span class="ft"><span class="go">${I(IC.arrow)}</span><span class="st ${sent?'ok':''}">${sent?'✓ Сегодня отправлено':'Ждёт вашего ответа'}</span></span></button>
+   <button class="bn" data-f="pad" style="--g:linear-gradient(135deg,#0f3f7a 0%,#0b2752 55%,#081530 100%)"><span class="tag">Грамматика</span><h3>Падежи <em>за 20 вопросов</em></h3><p>6 падежей · ${ALL.length} предложений · правила и разбор ошибок</p>${ART.cases}<span class="ft"><span class="go">${I(IC.arrow)}</span><span class="st">Пройдено: ${pr.length}/6${pr.length?' · '+pAvg+'%':''}</span></span></button>
+   <button class="bn" data-f="words" style="--g:linear-gradient(135deg,#0c6b8a 0%,#0b3d63 55%,#081a33 100%)"><span class="tag">Лексика</span><h3>Словарь <em>по темам</em></h3><p>${TOP.length+1} тем · ${ALLW.length} слов · карточки и тесты</p>${ART.cards}<span class="ft"><span class="go">${I(IC.arrow)}</span><span class="st">Выучено: ${wDone} / ${ALLW.length}</span></span></button>`;
   const tests=Object.values(S.res).reduce((a,r)=>a+r.n,0)+Object.values(S.ws||{}).reduce((a,r)=>a+r.n,0),ans=S.hist.reduce((a,h)=>a+h.t,0),ok=S.hist.reduce((a,h)=>a+h.r,0);
   $('tot').innerHTML=`<div class="stat"><b>${tests}</b><small>Тестов</small></div><div class="stat"><b>${ans?Math.round(ok/ans*100):0}%</b><small>В среднем</small></div><div class="stat"><b>${padDone+wDone}</b><small>Выучено</small></div>`}
 $('folders').addEventListener('click',e=>{const b=e.target.closest('[data-f]');if(!b)return;haptic();showView(b.dataset.f);if(b.dataset.f==='speak'){renderSpeak();loadHist()}});
@@ -491,7 +500,24 @@ function wordTest(k){
 Object.assign(IC,{mic:'<rect x="9" y="3" width="6" height="12" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/>',play:'<path d="M8 5l11 7-11 7z" fill="currentColor"/>',
  pause:'<rect x="7" y="5" width="3.5" height="14" rx="1" fill="currentColor"/><rect x="13.5" y="5" width="3.5" height="14" rx="1" fill="currentColor"/>',stop:'<rect x="6.5" y="6.5" width="11" height="11" rx="2" fill="currentColor"/>',
  redo:'<path d="M4 12a8 8 0 1 0 2.3-5.6"/><path d="M4 4v4h4"/>',send:'<path d="M4 12l16-8-6 16-2.5-6.5z"/>'});
-Object.assign(IC,{book2:'<path d="M4 5.5A2.5 2.5 0 0 1 6.5 3H20v15H6.5A2.5 2.5 0 0 0 4 20.5z"/><path d="M4 20.5A2.5 2.5 0 0 0 6.5 23H20v-5"/><path d="M9 8h7M9 12h5"/>',cards:'<rect x="3" y="6" width="13" height="15" rx="2"/><path d="M8 3h11a2 2 0 0 1 2 2v13"/><path d="M7 12h5M7 16h3"/>'});
+Object.assign(IC,{arrow:'<path d="M5 12h14M13 6l6 6-6 6"/>',book2:'<path d="M4 5.5A2.5 2.5 0 0 1 6.5 3H20v15H6.5A2.5 2.5 0 0 0 4 20.5z"/><path d="M4 20.5A2.5 2.5 0 0 0 6.5 23H20v-5"/><path d="M9 8h7M9 12h5"/>',cards:'<rect x="3" y="6" width="13" height="15" rx="2"/><path d="M8 3h11a2 2 0 0 1 2 2v13"/><path d="M7 12h5M7 16h3"/>'});
+const ART={
+ mic:`<svg class="art" viewBox="0 0 200 200"><defs><linearGradient id="am1" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#f4f8ff"/><stop offset=".5" stop-color="#b9cbe6"/><stop offset="1" stop-color="#6f86ab"/></linearGradient><linearGradient id="am2" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#2a3550"/><stop offset=".5" stop-color="#4a5a7c"/><stop offset="1" stop-color="#1c2438"/></linearGradient><radialGradient id="am3" cx=".35" cy=".3"><stop offset="0" stop-color="#ffe08a"/><stop offset="1" stop-color="#d79a1e"/></radialGradient></defs>
+  <g fill="none" stroke="#ffd36b" stroke-width="5" stroke-linecap="round" opacity=".85"><path d="M150 62a40 40 0 0 1 0 56"/><path d="M164 48a60 60 0 0 1 0 84" opacity=".55"/></g>
+  <rect x="78" y="34" width="44" height="78" rx="22" fill="url(#am1)"/><g stroke="#7d93b8" stroke-width="2" opacity=".7"><path d="M80 58h40M80 66h40M80 74h40M80 82h40M80 90h40"/></g>
+  <rect x="78" y="34" width="14" height="78" rx="7" fill="#fff" opacity=".35"/>
+  <path d="M64 92a36 36 0 0 0 72 0" fill="none" stroke="url(#am2)" stroke-width="8" stroke-linecap="round"/><rect x="95" y="128" width="10" height="22" rx="3" fill="url(#am2)"/><rect x="74" y="148" width="52" height="10" rx="5" fill="url(#am2)"/>
+  <g transform="translate(26 30)"><path d="M0 14a14 14 0 0 1 14-14h30a14 14 0 0 1 14 14v10a14 14 0 0 1-14 14H20l-10 9v-9A14 14 0 0 1 0 24z" fill="url(#am3)"/><text x="29" y="25" text-anchor="middle" font-family="PT Serif,serif" font-weight="700" font-size="16" fill="#3a2600">Да!</text></g></svg>`,
+ cases:`<svg class="art" viewBox="0 0 200 200"><defs><linearGradient id="ac1" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ffffff"/><stop offset="1" stop-color="#dfe8f6"/></linearGradient></defs>
+  <g transform="rotate(-8 100 100)"><rect x="40" y="40" width="130" height="120" rx="16" fill="#1d3f74" opacity=".8"/></g>
+  <rect x="34" y="34" width="132" height="124" rx="16" fill="url(#ac1)"/>
+  ${['И','Р','Д','В','Т','П'].map((c,i)=>`<g transform="translate(${48+(i%3)*38} ${48+Math.floor(i/3)*50})"><rect width="30" height="38" rx="8" fill="${['#2f7fe6','#e0b04a','#1f9bb5','#3b6fd0','#2b7a4b','#c0566b'][i]}"/><text x="15" y="26" text-anchor="middle" font-family="PT Serif,serif" font-weight="700" font-size="20" fill="#fff">${c}</text></g>`).join('')}
+  <rect x="44" y="142" width="64" height="6" rx="3" fill="#b8c7de"/><circle cx="160" cy="150" r="20" fill="#2b7a4b"/><path d="M151 150l6 6 12-13" stroke="#fff" stroke-width="4" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg>`,
+ cards:`<svg class="art" viewBox="0 0 200 200"><defs><linearGradient id="aw1" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ffffff"/><stop offset="1" stop-color="#e3ecf8"/></linearGradient></defs>
+  <g transform="rotate(-16 100 110)"><rect x="46" y="44" width="96" height="124" rx="14" fill="#9fd7e6"/></g>
+  <g transform="rotate(-5 100 110)"><rect x="52" y="40" width="96" height="124" rx="14" fill="#cfe9f2"/></g>
+  <g transform="rotate(8 100 110)"><rect x="58" y="38" width="96" height="124" rx="14" fill="url(#aw1)"/><text x="106" y="98" text-anchor="middle" font-family="PT Serif,serif" font-weight="700" font-size="40" fill="#0b3d63">Аа</text><text x="106" y="126" text-anchor="middle" font-family="PT Serif,serif" font-size="15" fill="#4a6a8a">слово</text><rect x="80" y="138" width="52" height="5" rx="2.5" fill="#1f9bb5"/></g>
+  <circle cx="156" cy="52" r="16" fill="#ffd36b"/><text x="156" y="58" text-anchor="middle" font-family="Manrope,sans-serif" font-weight="800" font-size="15" fill="#3a2600">+1</text></svg>`};
 const MONTHS=['января','февраля','марта','апреля','мая','июня','июля','августа','сентября','октября','ноября','декабря'];
 const WD=['Воскресенье','Понедельник','Вторник','Среда','Четверг','Пятница','Суббота'];
 const dayNo=()=>{const d=new Date();return Math.floor((Date.UTC(d.getFullYear(),d.getMonth(),d.getDate())-Date.UTC(2026,0,1))/864e5)};
