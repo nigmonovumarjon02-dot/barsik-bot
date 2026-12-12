@@ -16,7 +16,7 @@ def esc(s: str) -> str:
     return (s or "").replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
 
 
-def open_kb(text: str = "Барсикни очиш") -> InlineKeyboardMarkup | None:
+def open_kb(text: str = "📝 Testni boshlash") -> InlineKeyboardMarkup | None:
     url = config.webapp_url()
     if not url:
         return None
@@ -27,11 +27,15 @@ PHONE_KB = ReplyKeyboardMarkup(keyboard=[[KeyboardButton(text="📱 Raqamni yubo
                                resize_keyboard=True, one_time_keyboard=True)
 PHONE_RE = re.compile(r"^\+?\d[\d\s\-()]{8,16}$")
 
-WELCOME = ("Salom! Men — <b>Барсик</b>, mushukchaman 🐾\n"
-           "Meni rus tilida boqasiz: har bir to'g'ri javob — bitta ovqat.\n\n"
+WELCOME = ("Assalomu alaykum! <b>Umarjonning</b> rus tili botiga xush kelibsiz 🇷🇺\n\n"
+           "Rus tilini o'rganishni aynan bugun boshlang — har kuni 10 daqiqa mashq "
+           "bir oyda katta natija beradi. Bu yerda 6 ta padejni kundalik gaplar orqali, "
+           "test shaklida mashq qilasiz va natijangizni foizda ko'rasiz.\n\n"
            "Boshlash uchun ro'yxatdan o'ting.\n<b>Ism va familiyangizni yozing:</b>")
-APPROVED = ("Ruxsat berildi! 🎉\n\nБарсик sizni kutyapti. Har kuni 15 ta so'z, mashqlar va o'yin.\n"
-            "Мяу! Начнём?")
+APPROVED = ("Ruxsat berildi! 🎉\n\n"
+            "Endi rus tilini o'rganishni hoziroq boshlang. Padejni tanlang — 20 ta savol, "
+            "oxirida natija foizda va xatolaringiz tahlili.\n\n"
+            "Har kuni ozgina mashq — katta natija. Начнём! 💪")
 HELP = ("<b>Buyruqlar</b>\n/start — boshlash\n/eslatma — kunlik eslatmani yoqish/o'chirish\n/myid — Telegram ID raqamingiz")
 ADMIN_HELP = "\n\n<b>Admin</b>\n/kutayotganlar — ruxsat kutayotganlar ro'yxati"
 
@@ -72,7 +76,13 @@ async def start(m: Message, command: CommandObject | None = None) -> None:
             u.status = "name"
             st = "name"
     if st == "approved":
-        await m.answer("Qaytganingiz bilan! Барсик sizni kutyapti.", reply_markup=open_kb())
+        if config.webapp_url():
+            try:
+                await m.bot.set_chat_menu_button(chat_id=fu.id, menu_button=MenuButtonWebApp(
+                    text="Testlar", web_app=WebAppInfo(url=config.webapp_url())))
+            except Exception:
+                pass
+        await m.answer("Qaytganingiz bilan! Bugun ham bitta padejni mashq qilamizmi? 💪", reply_markup=open_kb())
     elif st == "pending":
         await m.answer("So'rovingiz ko'rib chiqilmoqda. Ruxsat berilishi bilan xabar yuboraman.")
     elif st == "rejected":
@@ -179,7 +189,7 @@ async def apply_decision(bot: Bot, uid: int, approve: bool) -> bool:
             await bot.send_message(uid, APPROVED, reply_markup=open_kb())
             if config.webapp_url():
                 await bot.set_chat_menu_button(chat_id=uid, menu_button=MenuButtonWebApp(
-                    text="Барсик", web_app=WebAppInfo(url=config.webapp_url())))
+                    text="Testlar", web_app=WebAppInfo(url=config.webapp_url())))
         else:
             await bot.send_message(uid, "Kechirasiz, sizga hozircha ruxsat berilmadi.")
             await bot.set_chat_menu_button(chat_id=uid, menu_button=MenuButtonCommands())
@@ -232,3 +242,11 @@ async def setup_bot(bot: Bot) -> None:
     await bot.set_my_commands([BotCommand(command="start", description="Boshlash"),
                                BotCommand(command="eslatma", description="Kunlik eslatma: yoqish/o'chirish"),
                                BotCommand(command="help", description="Yordam")])
+    for call in (lambda: bot.set_my_name(name="Umarjon | Rus tili"),
+                 lambda: bot.set_my_short_description(short_description="Rus tili padejlari: kundalik gaplarda test, natija foizda."),
+                 lambda: bot.set_my_description(description="Umarjonning rus tili boti. 6 ta padej bo'yicha kundalik gaplarda test: "
+                                                "har padejdan 20 ta savol, natija foizda va xatolar tahlili. Rus tilini bugundan boshlang!")):
+        try:
+            await call()
+        except Exception:
+            pass

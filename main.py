@@ -143,8 +143,8 @@ async def put_state(request: Request, x_init_data: str | None = Header(default=N
     return {"ok": True}
 
 
-REMIND = ("<b>Барсик проголода́лся!</b>\n"
-          "Барсик och qoldi — 5 ta savolga javob berib, uni boqing. Bugungi 15 ta so'z ham kutyapti.")
+REMIND = ("<b>Bugungi mashq hali qilinmadi!</b> 📚\n"
+          "Bor-yo'g'i 20 ta savol — 10 daqiqa. Har kungi kichik qadam rus tilini tez o'rgatadi. Начнём?")
 
 
 @app.post("/cron/remind")
@@ -162,7 +162,7 @@ async def remind(key: str = "", x_cron_key: str | None = Header(default=None)):
     sent = 0
     for uid in ids:
         try:
-            await bot.send_message(uid, REMIND, reply_markup=open_kb("Барсикни боқиш"))
+            await bot.send_message(uid, REMIND, reply_markup=open_kb("📝 Mashqni boshlash"))
             sent += 1
             flag = {"reminded": today}
         except TelegramForbiddenError:
@@ -235,8 +235,8 @@ async def nudge(request: Request, x_init_data: str | None = Header(default=None)
         raise HTTPException(503)
     try:
         await bot.send_message(to, f"👋 <b>{esc(who)}</b> sizni rus tili mashqiga chaqiryapti!\n"
-                                   "Барсик ham sizni kutyapti — bugungi so'zlarni takrorlang.",
-                               reply_markup=open_kb("Барсикни очиш"))
+                                   "Bitta padejni birga mashq qilaylik — 20 ta savol, 10 daqiqa! 💪",
+                               reply_markup=open_kb())
     except Exception:
         return {"ok": False, "note": "Xabar yetib bormadi"}
     _nudged[(tu["id"], to)] = today
