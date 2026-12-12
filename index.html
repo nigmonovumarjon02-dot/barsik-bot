@@ -51,13 +51,13 @@ h2.sec{font-size:17px;margin:22px 0 8px;font-weight:800}
 .ring span{width:36px;height:36px;border-radius:50%;background:var(--card);display:grid;place-items:center;font-size:12px;font-weight:800}
 
 /* papkalar */
-.folders{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:10px}
-.fold{background:var(--card);border:1px solid var(--line);border-radius:20px;padding:16px 14px 14px;text-align:left;display:grid;gap:6px;align-content:start;box-shadow:var(--shadow);min-height:190px}
-.fold .fi{width:52px;height:44px;position:relative;margin-bottom:6px}
-.fold .fi::before{content:"";position:absolute;left:0;top:0;width:22px;height:10px;border-radius:5px 5px 0 0;background:var(--fc)}
-.fold .fi::after{content:"";position:absolute;left:0;top:6px;right:0;bottom:0;border-radius:4px 10px 10px 10px;background:var(--fc);box-shadow:inset 0 -12px 0 #0000001a}
+.folders{display:grid;gap:10px;margin-top:10px}
+.fold{background:var(--card);border:1px solid var(--line);border-radius:20px;padding:16px;text-align:left;display:grid;grid-template-columns:56px 1fr auto;gap:4px 14px;align-items:center;box-shadow:var(--shadow);width:100%}
+.fold .fx{grid-row:1/5;width:56px;height:56px;border-radius:16px;display:grid;place-items:center;background:linear-gradient(145deg,var(--fc),#0b1a33);color:#fff;box-shadow:0 6px 18px #0006}.fold .fx svg.i{width:28px;height:28px}
+.fold .ar{grid-row:1/5;grid-column:3;color:#5f7a9e;font-size:22px}.fold>b,.fold>small,.fold>.pt,.fold>.pb{grid-column:2}
+
 .fold b{font-size:18px;line-height:1.2}.fold small{color:var(--mute);font-size:13px;line-height:1.35}
-.fold .pb{height:6px;background:var(--line);border-radius:99px;overflow:hidden;margin-top:auto}.fold .pb i{display:block;height:100%;background:var(--fc)}
+.fold .pb{height:5px;background:var(--line);border-radius:99px;overflow:hidden;margin-top:6px}.fold .pb i{display:block;height:100%;background:var(--fc)}
 .fold .pt{font-size:12.5px;font-weight:800;color:var(--mute)}
 .back{color:var(--acc);font-weight:800;font-size:15px;padding:0 2px;margin-top:4px}
 .wl{display:grid;gap:8px;margin-top:12px}
@@ -208,8 +208,7 @@ nav button[hidden]{display:none}nav[hidden]{display:none}body.nonav .page{paddin
 <main>
 <section class="page wrap" id="pHome">
   <div id="vFold">
-    <button class="hero" id="hero"></button>
-    <p class="hint" style="margin-top:14px">Выберите раздел.</p>
+    <p class="hint" style="margin-top:6px">Выберите раздел.</p>
     <div class="folders" id="folders"></div>
     <h2 class="sec">Общий результат</h2>
     <div class="stats" id="tot"></div>
@@ -408,17 +407,19 @@ function startTest(k){
 
 /* papkalar va so'zlar */
 let view='fold';
-function showView(v){if(view==='speak'&&v!=='speak'){if(rec.on)stopRec();ap.pause()}view=v;$('vFold').hidden=v!=='fold';$('vPad').hidden=v!=='pad';$('vWords').hidden=v!=='words';$('vGen').hidden=v!=='gen';$('vSpeak').hidden=v!=='speak';scrollTo(0,0);try{v==='fold'?tg.BackButton.hide():tg.BackButton.show()}catch(e){}}
+function showView(v){if(view==='speak'&&v!=='speak'){if(rec.on)stopRec();ap.pause()}view=v;if(v==='fold')renderHome();$('vFold').hidden=v!=='fold';$('vPad').hidden=v!=='pad';$('vWords').hidden=v!=='words';$('vGen').hidden=v!=='gen';$('vSpeak').hidden=v!=='speak';scrollTo(0,0);try{v==='fold'?tg.BackButton.hide():tg.BackButton.show()}catch(e){}}
 document.querySelectorAll('[data-back]').forEach(b=>b.addEventListener('click',()=>showView('fold')));$('genBack').addEventListener('click',()=>showView('words'));
 const wl=w=>lvl(w);
 function renderHome(){renderPad();renderSets();renderHero();
   const padDone=ALL.filter(q=>lvl(q)>=4).length,wDone=ALLW.filter(w=>wl(w)>=4).length;
   const pr=CASES.map(c=>S.res[c.k]).filter(Boolean);const pAvg=pr.length?Math.round(pr.reduce((a,r)=>a+r.best,0)/pr.length):0;
-  $('folders').innerHTML=`<button class="fold" data-f="pad" style="--fc:#2f78bd"><span class="fi"></span><b>Падежи</b><small>6 падежей · ${ALL.length} предложений · тесты и правила</small><span class="pt">Пройдено: ${pr.length}/6${pr.length?' · в среднем '+pAvg+'%':''}</span><span class="pb"><i style="width:${padDone/ALL.length*100}%"></i></span></button>
-   <button class="fold" data-f="words" style="--fc:#1f9bb5"><span class="fi"></span><b>Словарь</b><small>${TOP.length+1} тем · ${ALLW.length} слов · карточки и тесты</small><span class="pt">Выучено: ${wDone} / ${ALLW.length}</span><span class="pb"><i style="width:${wDone/ALLW.length*100}%"></i></span></button>`;
+  const TT=topicToday(),sent=S.sp&&S.sp[today()],nSp=Object.keys(S.sp||{}).length;
+  $('folders').innerHTML=`<button class="fold" data-f="speak" style="--fc:#2f7fe6"><span class="fx">${I(IC.mic)}</span><b>Говорение</b><small>Тема дня: ${esc(TT.c)} · ответ голосом 1,5–2 мин</small><span class="pt" style="color:${sent?'var(--ok)':'#9cc7ff'}">${sent?'✓ Сегодня отправлено':'Ждёт вашего ответа'}${nSp?' · записей: '+nSp:''}</span><span class="ar">›</span></button>
+   <button class="fold" data-f="pad" style="--fc:#3b6fd0"><span class="fx">${I(IC.book2)}</span><b>Падежи</b><small>6 падежей · ${ALL.length} предложений · тесты и правила</small><span class="pt">Пройдено: ${pr.length}/6${pr.length?' · в среднем '+pAvg+'%':''}</span><span class="pb"><i style="width:${padDone/ALL.length*100}%"></i></span><span class="ar">›</span></button>
+   <button class="fold" data-f="words" style="--fc:#1f9bb5"><span class="fx">${I(IC.cards)}</span><b>Словарь</b><small>${TOP.length+1} тем · ${ALLW.length} слов · карточки и тесты</small><span class="pt">Выучено: ${wDone} / ${ALLW.length}</span><span class="pb"><i style="width:${wDone/ALLW.length*100}%"></i></span><span class="ar">›</span></button>`;
   const tests=Object.values(S.res).reduce((a,r)=>a+r.n,0)+Object.values(S.ws||{}).reduce((a,r)=>a+r.n,0),ans=S.hist.reduce((a,h)=>a+h.t,0),ok=S.hist.reduce((a,h)=>a+h.r,0);
   $('tot').innerHTML=`<div class="stat"><b>${tests}</b><small>Тестов</small></div><div class="stat"><b>${ans?Math.round(ok/ans*100):0}%</b><small>В среднем</small></div><div class="stat"><b>${padDone+wDone}</b><small>Выучено</small></div>`}
-$('folders').addEventListener('click',e=>{const b=e.target.closest('[data-f]');if(b){haptic();showView(b.dataset.f)}});
+$('folders').addEventListener('click',e=>{const b=e.target.closest('[data-f]');if(!b)return;haptic();showView(b.dataset.f);if(b.dataset.f==='speak'){renderSpeak();loadHist()}});
 const setCard=(k,num,color,title,sub,ruT)=>{const st=SETS[k],L=st.words.filter(w=>wl(w)>=4).length,r=S.ws[k];
   return `<button class="cs" data-set="${k}"><span class="n" style="background:${color};color:#fff;font-size:${String(num).length>2?14:18}px">${num}</span><span><b class="${ruT?'ru':''}">${esc(title)}</b><small>${esc(sub)}</small><small>${r?`Попыток: ${r.n} · последний ${r.last}%`:'Ещё не пройден'} · выучено ${L}/${st.words.length}</small></span>${r?`<span class="ring" style="--p:${r.best};--c:${colorFor(r.best)}"><span>${r.best}%</span></span>`:'<span class="sc"><small style="color:var(--mute)">—</small></span>'}</button>`};
 function renderSets(){S.ws=S.ws||{};
@@ -490,15 +491,14 @@ function wordTest(k){
 Object.assign(IC,{mic:'<rect x="9" y="3" width="6" height="12" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/>',play:'<path d="M8 5l11 7-11 7z" fill="currentColor"/>',
  pause:'<rect x="7" y="5" width="3.5" height="14" rx="1" fill="currentColor"/><rect x="13.5" y="5" width="3.5" height="14" rx="1" fill="currentColor"/>',stop:'<rect x="6.5" y="6.5" width="11" height="11" rx="2" fill="currentColor"/>',
  redo:'<path d="M4 12a8 8 0 1 0 2.3-5.6"/><path d="M4 4v4h4"/>',send:'<path d="M4 12l16-8-6 16-2.5-6.5z"/>'});
+Object.assign(IC,{book2:'<path d="M4 5.5A2.5 2.5 0 0 1 6.5 3H20v15H6.5A2.5 2.5 0 0 0 4 20.5z"/><path d="M4 20.5A2.5 2.5 0 0 0 6.5 23H20v-5"/><path d="M9 8h7M9 12h5"/>',cards:'<rect x="3" y="6" width="13" height="15" rx="2"/><path d="M8 3h11a2 2 0 0 1 2 2v13"/><path d="M7 12h5M7 16h3"/>'});
 const MONTHS=['января','февраля','марта','апреля','мая','июня','июля','августа','сентября','октября','ноября','декабря'];
 const WD=['Воскресенье','Понедельник','Вторник','Среда','Четверг','Пятница','Суббота'];
 const dayNo=()=>{const d=new Date();return Math.floor((Date.UTC(d.getFullYear(),d.getMonth(),d.getDate())-Date.UTC(2026,0,1))/864e5)};
 const topicToday=()=>SP[((dayNo()%SP.length)+SP.length)%SP.length];
 const fmt=s=>Math.floor(s/60)+':'+String(Math.floor(s%60)).padStart(2,'0');
 const dayLabel=k=>{const [y,m,d]=k.split('-').map(Number);return d+' '+MONTHS[m-1]};
-function renderHero(){const T=topicToday(),d=new Date(),sent=S.sp&&S.sp[today()];
-  $('hero').innerHTML=`<div class="hl">${I(IC.mic)} Тема дня · ${T.c}</div><div class="hq">${esc(T.q)}</div><span class="hb">${I(IC.mic)} ${sent?'Записать ещё раз':'Записать ответ'}</span>${sent?'<span class="done">✓ Сегодня отправлено</span>':''}`}
-$('hero').addEventListener('click',()=>{haptic();showView('speak');renderSpeak();loadHist()});
+function renderHero(){}
 function renderSpeak(){const T=topicToday(),d=new Date();
   $('tcard').innerHTML=`<div class="chips2"><span class="chip2">${WD[d.getDay()]}, ${d.getDate()} ${MONTHS[d.getMonth()]}</span><span class="chip2 cat">${esc(T.c)}</span><span class="chip2">⏱ 1,5–2 мин</span></div>
    <h2 class="tq">${esc(T.q)}</h2><p class="tuz" id="tuz"><button id="tuzB">Показать перевод</button></p>
