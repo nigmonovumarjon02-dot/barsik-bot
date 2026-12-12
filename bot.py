@@ -29,12 +29,12 @@ PHONE_RE = re.compile(r"^\+?\d[\d\s\-()]{8,16}$")
 
 WELCOME = ("Assalomu alaykum! <b>Umarjonning</b> rus tili botiga xush kelibsiz 🇷🇺\n\n"
            "Rus tilini o'rganishni aynan bugun boshlang — har kuni 10 daqiqa mashq "
-           "bir oyda katta natija beradi. Bu yerda 6 ta padejni kundalik gaplar orqali, "
-           "test shaklida mashq qilasiz va natijangizni foizda ko'rasiz.\n\n"
+           "bir oyda katta natija beradi. Bu yerda grammatika testlari, yangi so'zlar "
+           "va har kungi mavzuda gapirish mashqi bor.\n\n"
            "Boshlash uchun ro'yxatdan o'ting.\n<b>Ism va familiyangizni yozing:</b>")
 APPROVED = ("Ruxsat berildi! 🎉\n\n"
-            "Endi rus tilini o'rganishni hoziroq boshlang. Padejni tanlang — 20 ta savol, "
-            "oxirida natija foizda va xatolaringiz tahlili.\n\n"
+            "Endi rus tilini o'rganishni hoziroq boshlang: testlar, yangi so'zlar "
+            "va har kuni yangi mavzuda ovozli javob.\n\n"
             "Har kuni ozgina mashq — katta natija. Начнём! 💪")
 HELP = ("<b>Buyruqlar</b>\n/start — boshlash\n/eslatma — kunlik eslatmani yoqish/o'chirish\n/myid — Telegram ID raqamingiz")
 ADMIN_HELP = "\n\n<b>Admin</b>\n/kutayotganlar — ruxsat kutayotganlar ro'yxati"
@@ -82,7 +82,7 @@ async def start(m: Message, command: CommandObject | None = None) -> None:
                     text="Testlar", web_app=WebAppInfo(url=config.webapp_url())))
             except Exception:
                 pass
-        await m.answer("Qaytganingiz bilan! Bugun ham bitta padejni mashq qilamizmi? 💪", reply_markup=open_kb())
+        await m.answer("Qaytganingiz bilan! Bugun ham rus tilini o'rganamizmi? 💪", reply_markup=open_kb())
     elif st == "pending":
         await m.answer("So'rovingiz ko'rib chiqilmoqda. Ruxsat berilishi bilan xabar yuboraman.")
     elif st == "rejected":
@@ -243,9 +243,9 @@ async def setup_bot(bot: Bot) -> None:
                                BotCommand(command="eslatma", description="Kunlik eslatma: yoqish/o'chirish"),
                                BotCommand(command="help", description="Yordam")])
     for call in (lambda: bot.set_my_name(name="Umarjon | Rus tili"),
-                 lambda: bot.set_my_short_description(short_description="Rus tili padejlari: kundalik gaplarda test, natija foizda."),
-                 lambda: bot.set_my_description(description="Umarjonning rus tili boti. 6 ta padej bo'yicha kundalik gaplarda test: "
-                                                "har padejdan 20 ta savol, natija foizda va xatolar tahlili. Rus tilini bugundan boshlang!")):
+                 lambda: bot.set_my_short_description(short_description="Rus tilini o'rganamiz: testlar, so'zlar va har kungi gapirish mashqi."),
+                 lambda: bot.set_my_description(description="Umarjonning rus tili boti: grammatika testlari, mavzular bo'yicha so'zlar "
+                                                "va har kuni yangi mavzuda ovozli javob. Rus tilini bugundan boshlang!")):
         try:
             await call()
         except Exception:

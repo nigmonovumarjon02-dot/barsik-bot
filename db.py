@@ -57,6 +57,18 @@ class Word(Base):
         return {"id": self.id, "ru": self.ru, "uz": self.uz, "g": self.g, "e": e or [[self.ru, ""]]}
 
 
+class Voice(Base):
+    """Foydalanuvchi yuborgan ovozli javoblar (audio Telegram'da, bu yerda faqat file_id)."""
+    __tablename__ = "voices"
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    tg_id: Mapped[int] = mapped_column(BigInteger, index=True)
+    day: Mapped[str] = mapped_column(String(16))
+    topic: Mapped[str] = mapped_column(String(300), default="")
+    dur: Mapped[int] = mapped_column(Integer, default=0)
+    file_id: Mapped[str] = mapped_column(String(300))
+    created: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=lambda: datetime.now(timezone.utc))
+
+
 def init_db() -> None:
     Base.metadata.create_all(engine)
     # eski jadvalga yangi ustunlarni qo'shish (oddiy migratsiya)

@@ -17,7 +17,7 @@ from auth import AuthError, check_init_data
 from bot import apply_decision, esc, is_admin, make, open_kb, setup_bot
 from sqlalchemy import select
 
-from db import Session, User, Word, engine, get_or_create, init_db, load_state, users_to_remind
+from db import Session, User, Voice, Word, engine, get_or_create, init_db, load_state, users_to_remind
 
 log = logging.getLogger("barsik")
 logging.basicConfig(level=logging.INFO)
@@ -143,8 +143,8 @@ async def put_state(request: Request, x_init_data: str | None = Header(default=N
     return {"ok": True}
 
 
-REMIND = ("<b>Bugungi mashq hali qilinmadi!</b> 📚\n"
-          "Bor-yo'g'i 20 ta savol — 10 daqiqa. Har kungi kichik qadam rus tilini tez o'rgatadi. Начнём?")
+REMIND = ("<b>Bugun rus tilini o'rganamizmi?</b> 📚\n"
+          "Bugungi mavzuda 2 daqiqa gapiring yoki bitta test ishlang. Har kungi kichik qadam katta natija beradi. Начнём?")
 
 
 @app.post("/cron/remind")
@@ -235,7 +235,7 @@ async def nudge(request: Request, x_init_data: str | None = Header(default=None)
         raise HTTPException(503)
     try:
         await bot.send_message(to, f"👋 <b>{esc(who)}</b> sizni rus tili mashqiga chaqiryapti!\n"
-                                   "Bitta padejni birga mashq qilaylik — 20 ta savol, 10 daqiqa! 💪",
+                                   "Keling, bugun ham birga rus tilini o'rganamiz! 💪",
                                reply_markup=open_kb())
     except Exception:
         return {"ok": False, "note": "Xabar yetib bormadi"}
@@ -376,3 +376,108 @@ def del_word(wid: int, x_init_data: str | None = Header(default=None)):
             raise HTTPException(404)
         s.delete(w)
     return {"ok": True}
+
+
+# ---------- kunlik mavzu: ovozli javob ----------
+MAX_VOICE = 8 * 1024 * 1024
+
+
+def to_ogg(raw: bytes) -> bytes | None:
+    """Istalgan audio (webm/mp4/wav) -> OGG Opus (Telegram ovozli xabari formati)."""
+    import subprocess
+    import tempfile
+    try:
+        import imageio_ffmpeg
+        exe = imageio_ffmpeg.get_ffmpeg_exe()
+    except Exception:
+        log.exception("ffmpeg topilmadi")
+        return None
+    with tempfile.TemporaryDirectory() as d:
+        src, dst = f"{d}/in", f"{d}/out.ogg"
+        with open(src, "wb") as f:
+            f.write(raw)
+        r = subprocess.run([exe, "-y", "-loglevel", "error", "-i", src, "-vn", "-ac", "1", "-ar", "48000",
+                            "-c:a", "libopus", "-b:a", "32k", "-t", "300", dst], capture_output=True, timeout=120)
+        if r.returncode != 0:
+            log.warning("ffmpeg xato: %s", r.stderr[-300:])
+            return None
+        with open(dst, "rb") as f:
+            return f.read()
+
+
+@app.post("/api/voice")
+async def post_voice(request: Request, x_init_data: str | None = Header(default=None),
+                     x_topic: str | None = Header(default=None), x_dur: str | None = Header(default=None)):
+    tu = _user(x_init_data)
+    if not bot:
+        raise HTTPException(503)
+    raw = await request.body()
+    if not raw or len(raw) < 500:
+        raise HTTPException(400, "ovoz yo'q")
+    if len(raw) > MAX_VOICE:
+        raise HTTPException(413, "juda katta")
+    from urllib.parse import unquote
+    topic = " ".join(unquote(x_topic or "").split())[:300]
+    try:
+        dur = max(0, min(600, int(float(x_dur or 0))))
+    except ValueError:
+        dur = 0
+    ogg = await asyncio.to_thread(to_ogg, raw)
+    if not ogg:
+        raise HTTPException(422, "ovozni o'qib bo'lmadi")
+    from aiogram.types import BufferedInputFile
+    with Session(engine) as s:
+        u = s.get(User, tu["id"])
+        who = (u.full_name or u.name) if u else tu.get("first_name", "")
+    mm = f"{dur // 60}:{dur % 60:02d}"
+    try:
+        m = await bot.send_voice(tu["id"], BufferedInputFile(ogg, "javob.ogg"), duration=dur or None,
+                                 caption=f"🎙 Ваша запись · {mm}\n<b>{esc(topic)}</b>")
+    except Exception:
+        log.exception("ovoz yuborilmadi")
+        raise HTTPException(502, "Telegram'ga yuborib bo'lmadi")
+    fid = m.voice.file_id
+    for aid in config.ADMIN_IDS:
+        if aid == tu["id"]:
+            continue
+        try:
+            await bot.send_voice(aid, fid, caption=f"🎙 <b>{esc(who)}</b> · {mm}\n{esc(topic)}")
+        except Exception:
+            pass
+    with Session(engine) as s, s.begin():
+        v = Voice(tg_id=tu["id"], day=config.today_key(), topic=topic, dur=dur, file_id=fid)
+        s.add(v)
+        s.flush()
+        return {"ok": True, "id": v.id, "day": v.day, "dur": dur, "topic": topic}
+
+
+@app.get("/api/voices")
+def list_voices(x_init_data: str | None = Header(default=None)):
+    tu = _user(x_init_data)
+    with Session(engine) as s:
+        vs = s.scalars(select(Voice).where(Voice.tg_id == tu["id"]).order_by(Voice.id.desc()).limit(60)).all()
+        return {"voices": [{"id": v.id, "day": v.day, "topic": v.topic, "dur": v.dur} for v in vs]}
+
+
+_vcache: "OrderedDict[int, bytes]" = OrderedDict()
+
+
+@app.get("/api/voice/{vid}")
+async def get_voice(vid: int, x_init_data: str | None = Header(default=None)):
+    tu = _user(x_init_data)
+    with Session(engine) as s:
+        v = s.get(Voice, vid)
+        if not v or (v.tg_id != tu["id"] and not is_admin(tu["id"])):
+            raise HTTPException(404)
+        fid = v.file_id
+    if vid not in _vcache:
+        if not bot:
+            raise HTTPException(503)
+        import io
+        buf = io.BytesIO()
+        f = await bot.get_file(fid)
+        await bot.download_file(f.file_path, buf)
+        _vcache[vid] = buf.getvalue()
+        while len(_vcache) > 50:
+            _vcache.popitem(last=False)
+    return Response(_vcache[vid], media_type="audio/ogg", headers={"Cache-Control": "private, max-age=86400"})
