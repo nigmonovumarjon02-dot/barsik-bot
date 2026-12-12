@@ -9,9 +9,9 @@
 <link href="https://fonts.googleapis.com/css2?family=Manrope:wght@500;600;700;800&family=PT+Serif:wght@400;700&display=swap" rel="stylesheet">
 <style>
 :root{color-scheme:light dark;
---bg:light-dark(#f4f1ec,#14130f);--card:light-dark(#fffdfa,#1f1d18);--card2:light-dark(#f7f3ed,#29261f);--ink:light-dark(#1f1c17,#f1ece3);--mute:light-dark(#6c645a,#a79e90);
---line:light-dark(#e3dbcf,#353027);--acc:light-dark(#1f5f8b,#7fb6e3);--accbg:light-dark(#1f5f8b,#2f6f9c);--deep:light-dark(#22201c,#efe7da);--deepInk:light-dark(#fff,#18160f);
---ok:light-dark(#2b7a4b,#6fcf97);--okbg:light-dark(#e6f3eb,#1b3325);--bad:light-dark(#b2392a,#ff8a76);--badbg:light-dark(#fbebe7,#3a1f1a);--gold:#c4942a;--shadow:0 1px 2px #0000000d,0 6px 18px light-dark(#2a1f1212,#00000040)}
+--bg:light-dark(#eef3f9,#0d1828);--card:light-dark(#ffffff,#142338);--card2:light-dark(#f2f6fb,#1a2c45);--ink:light-dark(#122033,#e6eef9);--mute:light-dark(#5a6b80,#90a5c0);
+--line:light-dark(#d8e2ee,#243a58);--acc:light-dark(#1f64a3,#7db8ef);--accbg:light-dark(#1f64a3,#2f78bd);--deep:light-dark(#163456,#d9e8f8);--deepInk:light-dark(#fff,#0d1828);
+--ok:light-dark(#2b7a4b,#6fcf97);--okbg:light-dark(#e6f3eb,#153527);--bad:light-dark(#b2392a,#ff8a76);--badbg:light-dark(#fbebe7,#3a1d24);--gold:#d2a13a;--shadow:0 1px 2px #0000000d,0 6px 18px light-dark(#12305512,#00000050)}
 *{box-sizing:border-box;min-width:0}
 body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Manrope,system-ui,sans-serif;overflow-x:clip}
 h1,h2,h3{line-height:1.15;margin:0;text-wrap:balance}
@@ -355,8 +355,8 @@ const wl=w=>lvl(w);
 function renderHome(){renderPad();renderSets();
   const padDone=ALL.filter(q=>lvl(q)>=4).length,wDone=ALLW.filter(w=>wl(w)>=4).length;
   const pr=CASES.map(c=>S.res[c.k]).filter(Boolean);const pAvg=pr.length?Math.round(pr.reduce((a,r)=>a+r.best,0)/pr.length):0;
-  $('folders').innerHTML=`<button class="fold" data-f="pad" style="--fc:#2f6f9c"><span class="fi"></span><b>Падежи</b><small>6 падежей · ${ALL.length} предложений · тесты и правила</small><span class="pt">Пройдено: ${pr.length}/6${pr.length?' · в среднем '+pAvg+'%':''}</span><span class="pb"><i style="width:${padDone/ALL.length*100}%"></i></span></button>
-   <button class="fold" data-f="words" style="--fc:#b8742a"><span class="fi"></span><b>Словарь</b><small>${TOP.length+1} тем · ${ALLW.length} слов · карточки и тесты</small><span class="pt">Выучено: ${wDone} / ${ALLW.length}</span><span class="pb"><i style="width:${wDone/ALLW.length*100}%"></i></span></button>`;
+  $('folders').innerHTML=`<button class="fold" data-f="pad" style="--fc:#2f78bd"><span class="fi"></span><b>Падежи</b><small>6 падежей · ${ALL.length} предложений · тесты и правила</small><span class="pt">Пройдено: ${pr.length}/6${pr.length?' · в среднем '+pAvg+'%':''}</span><span class="pb"><i style="width:${padDone/ALL.length*100}%"></i></span></button>
+   <button class="fold" data-f="words" style="--fc:#1f9bb5"><span class="fi"></span><b>Словарь</b><small>${TOP.length+1} тем · ${ALLW.length} слов · карточки и тесты</small><span class="pt">Выучено: ${wDone} / ${ALLW.length}</span><span class="pb"><i style="width:${wDone/ALLW.length*100}%"></i></span></button>`;
   const tests=Object.values(S.res).reduce((a,r)=>a+r.n,0)+Object.values(S.ws||{}).reduce((a,r)=>a+r.n,0),ans=S.hist.reduce((a,h)=>a+h.t,0),ok=S.hist.reduce((a,h)=>a+h.r,0);
   $('tot').innerHTML=`<div class="stat"><b>${tests}</b><small>Тестов</small></div><div class="stat"><b>${ans?Math.round(ok/ans*100):0}%</b><small>В среднем</small></div><div class="stat"><b>${padDone+wDone}</b><small>Выучено</small></div>`}
 $('folders').addEventListener('click',e=>{const b=e.target.closest('[data-f]');if(b){haptic();showView(b.dataset.f)}});
@@ -366,11 +366,11 @@ function renderSets(){S.ws=S.ws||{};
   const seen=ALLW.filter(w=>w.id in S.lv).length,bad=ALLW.filter(w=>S.lv[w.id]===0).length;
   let h=seen>=8?`<button class="cs mix" data-set="mix"><span class="n">↻</span><span><b>Повторение</b><small>20 вопросов из изученных слов</small></span><span class="sc">${seen}</span></button>`:'';
   if(bad)h+=`<button class="cs" data-set="err"><span class="n" style="background:var(--bad);color:#fff">!</span><span><b>Мои ошибки</b><small>Слова, в которых вы ошиблись</small></span><span class="sc">${bad}</span></button>`;
-  h+=TKEYS.map((k,i)=>setCard(k,i+1,'#b8742a',SETS[k].title,SETS[k].desc+' · '+SETS[k].words.length+' слов',1)).join('');
+  h+=TKEYS.map((k,i)=>setCard(k,i+1,'#2f78bd',SETS[k].title,SETS[k].desc+' · '+SETS[k].words.length+' слов',1)).join('');
   const gL=W.filter(w=>wl(w)>=4).length;
-  h+=`<button class="cs" data-gen="1"><span class="n" style="background:#7a5a2a;color:#fff">${TKEYS.length+1}</span><span><b class="ru">Разговорные фразы</b><small>${W.length} слов и выражений · ${NSETS} наборов</small><small>выучено ${gL}/${W.length}</small></span><span class="sc"><small style="color:var(--mute)">›</small></span></button>`;
+  h+=`<button class="cs" data-gen="1"><span class="n" style="background:#1d5a8f;color:#fff">${TKEYS.length+1}</span><span><b class="ru">Разговорные фразы</b><small>${W.length} слов и выражений · ${NSETS} наборов</small><small>выучено ${gL}/${W.length}</small></span><span class="sc"><small style="color:var(--mute)">›</small></span></button>`;
   $('topics').innerHTML=h;
-  $('sets').innerHTML=GKEYS.map((k,i)=>setCard(k,i+1,'#7a5a2a',SETS[k].title,SETS[k].words.slice(0,3).map(w=>w.uz.split(',')[0]).join(', ')+'…')).join('')}
+  $('sets').innerHTML=GKEYS.map((k,i)=>setCard(k,i+1,'#1d5a8f',SETS[k].title,SETS[k].words.slice(0,3).map(w=>w.uz.split(',')[0]).join(', ')+'…')).join('')}
 $('topics').addEventListener('click',e=>{const b=e.target.closest('[data-set],[data-gen]');if(!b)return;haptic();if(b.dataset.gen)return showView('gen');const k=b.dataset.set;if(k==='mix'||k==='err')return wordTest(k);openSet(k)});
 $('sets').addEventListener('click',e=>{const b=e.target.closest('[data-set]');if(!b)return;haptic();openSet(b.dataset.set)});
 const head=w=>w.ru.split(' / ')[0];
