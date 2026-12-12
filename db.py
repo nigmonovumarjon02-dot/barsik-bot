@@ -1,7 +1,7 @@
 import json
 from datetime import datetime, timezone
 
-from sqlalchemy import BigInteger, Boolean, DateTime, String, Text, create_engine, select
+from sqlalchemy import BigInteger, Boolean, DateTime, Integer, String, Text, create_engine, inspect, select, text
 from sqlalchemy.orm import DeclarativeBase, Mapped, Session, mapped_column
 
 from config import DATABASE_URL
@@ -36,10 +36,34 @@ class User(Base):
     remind: Mapped[bool] = mapped_column(Boolean, default=True)
     blocked: Mapped[bool] = mapped_column(Boolean, default=False)
     created: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=lambda: datetime.now(timezone.utc))
+    ref: Mapped[int] = mapped_column(BigInteger, default=0)              # kim taklif qilgan
+
+
+class Word(Base):
+    """Admin qo'shgan so'zlar (asosiy 345 tadan tashqari)."""
+    __tablename__ = "words"
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    ru: Mapped[str] = mapped_column(String(200))
+    uz: Mapped[str] = mapped_column(String(200))
+    g: Mapped[str] = mapped_column(String(60), default="")
+    e1: Mapped[str] = mapped_column(String(300), default="")
+    t1: Mapped[str] = mapped_column(String(300), default="")
+    e2: Mapped[str] = mapped_column(String(300), default="")
+    t2: Mapped[str] = mapped_column(String(300), default="")
+    created: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=lambda: datetime.now(timezone.utc))
+
+    def as_dict(self) -> dict:
+        e = [[x, t] for x, t in ((self.e1, self.t1), (self.e2, self.t2)) if x]
+        return {"id": self.id, "ru": self.ru, "uz": self.uz, "g": self.g, "e": e or [[self.ru, ""]]}
 
 
 def init_db() -> None:
     Base.metadata.create_all(engine)
+    # eski jadvalga yangi ustunlarni qo'shish (oddiy migratsiya)
+    cols = {c["name"] for c in inspect(engine).get_columns("users")}
+    if "ref" not in cols:
+        with engine.begin() as c:
+            c.execute(text("ALTER TABLE users ADD COLUMN ref BIGINT DEFAULT 0"))
 
 
 def get_or_create(s: Session, tg_id: int, name: str = "") -> User:

@@ -1,5 +1,8 @@
 import asyncio
 import json
+import time
+from collections import OrderedDict
+from datetime import timedelta
 import logging
 from contextlib import asynccontextmanager
 from pathlib import Path
@@ -7,12 +10,14 @@ from pathlib import Path
 from aiogram.exceptions import TelegramForbiddenError, TelegramRetryAfter
 from aiogram.types import Update
 from fastapi import FastAPI, Header, HTTPException, Request
-from fastapi.responses import FileResponse, PlainTextResponse, RedirectResponse
+from fastapi.responses import FileResponse, PlainTextResponse, RedirectResponse, Response
 
 import config
 from auth import AuthError, check_init_data
-from bot import make, open_kb, setup_bot
-from db import Session, User, engine, get_or_create, init_db, load_state, users_to_remind
+from bot import apply_decision, esc, is_admin, make, open_kb, setup_bot
+from sqlalchemy import select
+
+from db import Session, User, Word, engine, get_or_create, init_db, load_state, users_to_remind
 
 log = logging.getLogger("barsik")
 logging.basicConfig(level=logging.INFO)
@@ -21,6 +26,7 @@ MAX_STATE = 20_000
 
 bot, dp = make() if config.BOT_TOKEN else (None, None)
 _polling: asyncio.Task | None = None
+BOT_USERNAME = ""
 
 
 @asynccontextmanager
@@ -29,7 +35,9 @@ async def lifespan(app: FastAPI):
     init_db()
     if bot:
         try:
+            global BOT_USERNAME
             await setup_bot(bot)
+            BOT_USERNAME = (await bot.get_me()).username or ""
             if config.BASE_URL:
                 await bot.set_webhook(f"{config.BASE_URL}/webhook", secret_token=config.WEBHOOK_SECRET or None,
                                       drop_pending_updates=False, allowed_updates=["message", "callback_query"])
@@ -95,12 +103,21 @@ def _user(init_data: str | None) -> dict:
     return tu
 
 
+def _admin(init_data: str | None) -> dict:
+    tu = _user(init_data)
+    if not is_admin(tu["id"]):
+        raise HTTPException(403, "faqat admin")
+    return tu
+
+
 @app.get("/api/state")
 def get_state(x_init_data: str | None = Header(default=None)):
     tu = _user(x_init_data)
     with Session(engine) as s, s.begin():
         u = get_or_create(s, tu["id"], tu.get("first_name", ""))
-        return {"state": load_state(u), "name": u.name}
+        words = [w.as_dict() for w in s.scalars(select(Word).order_by(Word.id))]
+        return {"state": load_state(u), "name": u.full_name or u.name, "id": u.tg_id, "admin": is_admin(u.tg_id),
+                "bot": BOT_USERNAME, "words": words}
 
 
 @app.put("/api/state")
@@ -162,3 +179,200 @@ async def remind(key: str = "", x_cron_key: str | None = Header(default=None)):
                 setattr(u, k, v)
         await asyncio.sleep(0.05)
     return {"sent": sent, "users": len(ids)}
+
+
+# ---------- do'stlar va reyting ----------
+def week_key(now=None) -> str:
+    d = now or config.now_tashkent()
+    return config.today_key(d - timedelta(days=d.weekday()))
+
+
+def _yesterday() -> str:
+    return config.today_key(config.now_tashkent() - timedelta(days=1))
+
+
+def summary(u: User) -> dict:
+    st = load_state(u)
+    num = lambda v: v if isinstance(v, (int, float)) else 0
+    lv = st.get("lv") if isinstance(st.get("lv"), dict) else {}
+    streak = int(num(st.get("streak"))) if st.get("lastDay") in (config.today_key(), _yesterday()) else 0
+    wear = st.get("wear") if isinstance(st.get("wear"), str) else None
+    return {"id": u.tg_id, "name": (u.full_name or u.name or "—")[:40], "g": num(st.get("g")), "wear": wear,
+            "xp": int(num(st.get("xp"))), "wxp": int(num(st.get("wxp"))) if st.get("wk") == week_key() else 0,
+            "streak": streak, "learned": sum(1 for v in lv.values() if num(v) >= 4),
+            "today": u.last_active == config.today_key()}
+
+
+@app.get("/api/friends")
+def friends(x_init_data: str | None = Header(default=None)):
+    tu = _user(x_init_data)
+    with Session(engine) as s:
+        us = s.scalars(select(User).where(User.status == "approved")).all()
+        return {"me": tu["id"], "week": week_key(), "users": [summary(u) for u in us]}
+
+
+_nudged: dict[tuple, str] = {}
+
+
+@app.post("/api/nudge")
+async def nudge(request: Request, x_init_data: str | None = Header(default=None)):
+    tu = _user(x_init_data)
+    try:
+        to = int((await request.json()).get("to"))
+    except (ValueError, TypeError, AttributeError):
+        raise HTTPException(400, "kimga?")
+    if to == tu["id"]:
+        raise HTTPException(400, "o'zingizga emas")
+    today = config.today_key()
+    if _nudged.get((tu["id"], to)) == today:
+        return {"ok": False, "note": "Bugun allaqachon chaqirgansiz"}
+    with Session(engine) as s:
+        me, fr = s.get(User, tu["id"]), s.get(User, to)
+        if not fr or fr.status != "approved":
+            raise HTTPException(404, "topilmadi")
+        who = me.full_name or me.name
+    if not bot:
+        raise HTTPException(503)
+    try:
+        await bot.send_message(to, f"👋 <b>{esc(who)}</b> sizni rus tili mashqiga chaqiryapti!\n"
+                                   "Барсик ham sizni kutyapti — bugungi so'zlarni takrorlang.",
+                               reply_markup=open_kb("Барсикни очиш"))
+    except Exception:
+        return {"ok": False, "note": "Xabar yetib bormadi"}
+    _nudged[(tu["id"], to)] = today
+    return {"ok": True}
+
+
+# ---------- talaffuz: ruscha ovoz (TTS) ----------
+_tts: "OrderedDict[str, bytes]" = OrderedDict()
+TTS_URL = "https://translate.google.com/translate_tts"
+
+
+async def fetch_tts(t: str) -> bytes:
+    import aiohttp
+    params = {"ie": "UTF-8", "tl": "ru", "client": "tw-ob", "q": t}
+    async with aiohttp.ClientSession(timeout=aiohttp.ClientTimeout(total=10)) as cs:
+        async with cs.get(TTS_URL, params=params, headers={"User-Agent": "Mozilla/5.0"}) as r:
+            if r.status != 200:
+                raise HTTPException(502, "ovoz olinmadi")
+            return await r.read()
+
+
+@app.get("/api/tts")
+async def tts(t: str = "", x_init_data: str | None = Header(default=None)):
+    _user(x_init_data)
+    t = " ".join(t.replace("\u0301", "").split())[:200]
+    if not t:
+        raise HTTPException(400, "matn yo'q")
+    if t not in _tts:
+        data = await fetch_tts(t)
+        _tts[t] = data
+        while len(_tts) > 400:
+            _tts.popitem(last=False)
+    _tts.move_to_end(t)
+    return Response(_tts[t], media_type="audio/mpeg", headers={"Cache-Control": "private, max-age=86400"})
+
+
+# ---------- admin panel ----------
+@app.get("/api/admin/users")
+def admin_users(x_init_data: str | None = Header(default=None)):
+    _admin(x_init_data)
+    today, wk_ago = config.today_key(), config.now_tashkent() - timedelta(days=7)
+    week_days = {config.today_key(wk_ago + timedelta(days=i)) for i in range(1, 8)}
+    with Session(engine) as s:
+        us = s.scalars(select(User).order_by(User.created.desc())).all()
+        names = {u.tg_id: (u.full_name or u.name) for u in us}
+        rows = []
+        for u in us:
+            sm = summary(u)
+            rows.append({"id": u.tg_id, "name": u.full_name or u.name, "tg": u.name, "username": u.username,
+                         "phone": u.phone, "status": u.status, "last": u.last_active, "blocked": u.blocked,
+                         "created": u.created.strftime("%d.%m.%Y") if u.created else "", "ref": names.get(u.ref, ""),
+                         "xp": sm["xp"], "learned": sm["learned"], "streak": sm["streak"], "g": sm["g"]})
+    ap = [r for r in rows if r["status"] == "approved"]
+    stats = {"total": len(rows), "approved": len(ap), "pending": sum(r["status"] == "pending" for r in rows),
+             "today": sum(r["last"] == today for r in ap), "week": sum(r["last"] in week_days for r in ap),
+             "learned": round(sum(r["learned"] for r in ap) / len(ap)) if ap else 0}
+    return {"stats": stats, "users": rows}
+
+
+@app.post("/api/admin/user")
+async def admin_user(request: Request, x_init_data: str | None = Header(default=None)):
+    _admin(x_init_data)
+    try:
+        b = await request.json()
+        uid, act = int(b.get("id")), b.get("action")
+    except (ValueError, TypeError, AttributeError):
+        raise HTTPException(400, "noto'g'ri so'rov")
+    if act not in ("approve", "reject"):
+        raise HTTPException(400, "amal noma'lum")
+    if not bot:
+        with Session(engine) as s, s.begin():
+            u = s.get(User, uid)
+            if not u:
+                raise HTTPException(404)
+            u.status = "approved" if act == "approve" else "rejected"
+        return {"ok": True}
+    if not await apply_decision(bot, uid, act == "approve"):
+        raise HTTPException(404, "topilmadi")
+    return {"ok": True}
+
+
+@app.post("/api/admin/broadcast")
+async def broadcast(request: Request, x_init_data: str | None = Header(default=None)):
+    _admin(x_init_data)
+    try:
+        msg = str((await request.json()).get("text", "")).strip()
+    except (ValueError, AttributeError):
+        raise HTTPException(400)
+    if not msg or len(msg) > 2000:
+        raise HTTPException(400, "matn 1–2000 belgi bo'lsin")
+    if not bot:
+        raise HTTPException(503)
+    with Session(engine) as s:
+        ids = [u.tg_id for u in s.scalars(select(User).where(User.status == "approved", User.blocked.is_(False)))]
+    sent = 0
+    for uid in ids:
+        try:
+            await bot.send_message(uid, "📣 " + esc(msg), reply_markup=open_kb())
+            sent += 1
+        except TelegramRetryAfter as e:
+            await asyncio.sleep(e.retry_after)
+        except Exception:
+            pass
+        await asyncio.sleep(0.05)
+    return {"sent": sent, "users": len(ids)}
+
+
+def _clean(b: dict, k: str, n: int) -> str:
+    return " ".join(str(b.get(k, "") or "").split())[:n]
+
+
+@app.post("/api/admin/words")
+async def add_word(request: Request, x_init_data: str | None = Header(default=None)):
+    _admin(x_init_data)
+    try:
+        b = await request.json()
+        assert isinstance(b, dict)
+    except (ValueError, AssertionError):
+        raise HTTPException(400)
+    ru, uz = _clean(b, "ru", 200), _clean(b, "uz", 200)
+    if not ru or not uz:
+        raise HTTPException(400, "ruscha va o'zbekcha kerak")
+    with Session(engine) as s, s.begin():
+        w = Word(ru=ru, uz=uz, g=_clean(b, "g", 60), e1=_clean(b, "e1", 300), t1=_clean(b, "t1", 300),
+                 e2=_clean(b, "e2", 300), t2=_clean(b, "t2", 300))
+        s.add(w)
+        s.flush()
+        return w.as_dict()
+
+
+@app.delete("/api/admin/words/{wid}")
+def del_word(wid: int, x_init_data: str | None = Header(default=None)):
+    _admin(x_init_data)
+    with Session(engine) as s, s.begin():
+        w = s.get(Word, wid)
+        if not w:
+            raise HTTPException(404)
+        s.delete(w)
+    return {"ok": True}

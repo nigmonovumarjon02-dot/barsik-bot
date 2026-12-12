@@ -3,7 +3,7 @@ import re
 from aiogram import Bot, Dispatcher, F, Router
 from aiogram.client.default import DefaultBotProperties
 from aiogram.enums import ParseMode
-from aiogram.filters import Command, CommandStart
+from aiogram.filters import Command, CommandObject, CommandStart
 from aiogram.types import (BotCommand, CallbackQuery, InlineKeyboardButton, InlineKeyboardMarkup, KeyboardButton,
                            MenuButtonCommands, MenuButtonWebApp, Message, ReplyKeyboardMarkup, ReplyKeyboardRemove,
                            WebAppInfo)
@@ -40,10 +40,18 @@ def is_admin(uid: int) -> bool:
     return uid in config.ADMIN_IDS
 
 
-def card(u: User) -> str:
+def card(u: User, ref_name: str = "") -> str:
     un = f"@{esc(u.username)}" if u.username else "—"
     return (f"<b>Yangi so'rov</b>\nIsm: {esc(u.full_name)}\nTelefon: {esc(u.phone)}\n"
-            f"Telegram: {esc(u.name)} ({un})\nID: <code>{u.tg_id}</code>")
+            f"Telegram: {esc(u.name)} ({un})\nID: <code>{u.tg_id}</code>"
+            + (f"\nTaklif qilgan: {esc(ref_name)}" if ref_name else ""))
+
+
+def ref_name(s, u: User) -> str:
+    if not u.ref:
+        return ""
+    r = s.get(User, u.ref)
+    return (r.full_name or r.name) if r else ""
 
 
 def decide_kb(uid: int) -> InlineKeyboardMarkup:
@@ -51,11 +59,14 @@ def decide_kb(uid: int) -> InlineKeyboardMarkup:
                                                   InlineKeyboardButton(text="❌ Rad etish", callback_data=f"no:{uid}")]])
 
 
-async def start(m: Message) -> None:
+async def start(m: Message, command: CommandObject | None = None) -> None:
     fu = m.from_user
+    arg = (command.args or "") if command else ""
     with Session(engine) as s, s.begin():
         u = get_or_create(s, fu.id, fu.first_name or "")
         u.username = (fu.username or "")[:64]
+        if arg.startswith("ref_") and arg[4:].isdigit() and not u.ref and int(arg[4:]) != fu.id and u.status in ("new", "name"):
+            u.ref = int(arg[4:])
         st = u.status
         if st in ("new", "rejected_retry"):
             u.status = "name"
@@ -146,7 +157,7 @@ async def _got_phone(m: Message, bot: Bot, phone: str) -> None:
             return await start(m)
         u.phone = phone[:32]
         u.status = "pending"
-        info = card(u)
+        info = card(u, ref_name(s, u))
     await m.answer("Rahmat! So'rovingiz yuborildi. Ruxsat berilishi bilan sizga xabar keladi.",
                    reply_markup=ReplyKeyboardRemove())
     for aid in config.ADMIN_IDS:
@@ -154,6 +165,27 @@ async def _got_phone(m: Message, bot: Bot, phone: str) -> None:
             await bot.send_message(aid, info, reply_markup=decide_kb(m.from_user.id))
         except Exception:
             pass
+
+
+async def apply_decision(bot: Bot, uid: int, approve: bool) -> bool:
+    """Ruxsat berish / rad etish (bot tugmasi va admin panel uchun umumiy)."""
+    with Session(engine) as s, s.begin():
+        u = s.get(User, uid)
+        if u is None:
+            return False
+        u.status = "approved" if approve else "rejected"
+    try:
+        if approve:
+            await bot.send_message(uid, APPROVED, reply_markup=open_kb())
+            if config.webapp_url():
+                await bot.set_chat_menu_button(chat_id=uid, menu_button=MenuButtonWebApp(
+                    text="Барсик", web_app=WebAppInfo(url=config.webapp_url())))
+        else:
+            await bot.send_message(uid, "Kechirasiz, sizga hozircha ruxsat berilmadi.")
+            await bot.set_chat_menu_button(chat_id=uid, menu_button=MenuButtonCommands())
+    except Exception:
+        pass
+    return True
 
 
 async def decide(q: CallbackQuery, bot: Bot) -> None:
@@ -165,30 +197,19 @@ async def decide(q: CallbackQuery, bot: Bot) -> None:
         await q.answer()
         return
     uid = int(uid)
-    with Session(engine) as s, s.begin():
+    with Session(engine) as s:
         u = s.get(User, uid)
         if u is None:
             await q.answer("Foydalanuvchi topilmadi", show_alert=True)
             return
-        u.status = "approved" if act == "ok" else "rejected"
-        info = card(u).replace("Yangi so'rov", "So'rov")
+        info = card(u, ref_name(s, u)).replace("Yangi so'rov", "So'rov")
+    await apply_decision(bot, uid, act == "ok")
     verdict = "✅ Ruxsat berildi" if act == "ok" else "❌ Rad etildi"
     try:
         await q.message.edit_text(f"{info}\n\n<b>{verdict}</b> — {esc(q.from_user.first_name or '')}")
     except Exception:
         pass
     await q.answer(verdict)
-    try:
-        if act == "ok":
-            await bot.send_message(uid, APPROVED, reply_markup=open_kb())
-            if config.webapp_url():
-                await bot.set_chat_menu_button(chat_id=uid, menu_button=MenuButtonWebApp(
-                    text="Барсик", web_app=WebAppInfo(url=config.webapp_url())))
-        else:
-            await bot.send_message(uid, "Kechirasiz, sizga hozircha ruxsat berilmadi.")
-            await bot.set_chat_menu_button(chat_id=uid, menu_button=MenuButtonCommands())
-    except Exception:
-        pass
 
 
 def make() -> tuple[Bot, Dispatcher]:
