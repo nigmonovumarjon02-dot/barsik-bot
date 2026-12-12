@@ -22,7 +22,7 @@ from db import Session, User, Word, engine, get_or_create, init_db, load_state, 
 log = logging.getLogger("barsik")
 logging.basicConfig(level=logging.INFO)
 INDEX = Path(__file__).resolve().parent / "index.html"
-MAX_STATE = 20_000
+MAX_STATE = 60_000
 
 bot, dp = make() if config.BOT_TOKEN else (None, None)
 _polling: asyncio.Task | None = None
