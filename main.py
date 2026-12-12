@@ -29,10 +29,26 @@ _polling: asyncio.Task | None = None
 BOT_USERNAME = ""
 
 
+async def keep_awake() -> None:
+    """Bepul Render 15 daqiqa so'rov bo'lmasa uxlaydi. Server o'zining tashqi manziliga
+    har daqiqada murojaat qilib turadi — shunda u uxlamaydi."""
+    import aiohttp
+    url = f"{config.BASE_URL}/health"
+    while True:
+        await asyncio.sleep(60)
+        try:
+            async with aiohttp.ClientSession(timeout=aiohttp.ClientTimeout(total=30)) as cs:
+                async with cs.get(url) as r:
+                    await r.read()
+        except Exception as e:
+            log.warning("keep-awake xato: %s", e)
+
+
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     global _polling
     init_db()
+    awake = asyncio.create_task(keep_awake()) if config.BASE_URL.startswith("https://") else None
     if bot:
         try:
             global BOT_USERNAME
@@ -51,6 +67,8 @@ async def lifespan(app: FastAPI):
     else:
         log.warning("BOT_TOKEN berilmagan — faqat mini-ilova ishlaydi")
     yield
+    if awake:
+        awake.cancel()
     if _polling:
         _polling.cancel()
     if bot:
