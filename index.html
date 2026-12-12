@@ -452,7 +452,7 @@ function openSet(i){const ws=SETS[i].words;openOv(SETS[i].title);
   $('ovB').onclick=e=>{const sb=e.target.closest('[data-say]');if(sb)return speak(sb.dataset.say);
     if(e.target.closest('#fl'))return flash(i);if(e.target.closest('#wt'))return wordTest(i);
     if(e.target.closest('#allOpen')){all=!all;$('ovB').querySelectorAll('.wi').forEach(x=>{x.classList.toggle('open',all);x.setAttribute('aria-expanded',all)});$('allOpen').textContent=all?'Скрыть все':'Показать все';return}
-    const it=e.target.closest('.wi');if(it){const o=!it.classList.contains('open');it.classList.toggle('open',o);it.setAttribute('aria-expanded',o);if(o){haptic();speak(head(ws[+it.dataset.r]))}}};
+    const it=e.target.closest('.wi');if(it){const o=!it.classList.contains('open');it.classList.toggle('open',o);it.setAttribute('aria-expanded',o);if(o)haptic()}};
   $('ovB').onkeydown=e=>{if((e.key==='Enter'||e.key===' ')&&e.target.classList.contains('wi')){e.preventDefault();e.target.click()}}}
 function flash(i){const ws=shuf(SETS[i].words);let k=0,known=0;openOv(SETS[i].title+' · карточки');
   const draw=()=>{if(k>=ws.length){save();$('ovB').innerHTML=`<div class="res"><div class="big">${known}/${ws.length}</div><p class="grade">Слов вы знаете</p><p class="hint">Незнакомые слова чаще будут в тесте.</p></div><div class="row" style="margin:16px 0"><button class="btn ghost" id="again" style="min-height:50px">Ещё раз</button><button class="btn" id="wt" style="min-height:50px">Тест · ${N} вопросов</button></div>`;return}
@@ -460,7 +460,7 @@ function flash(i){const ws=shuf(SETS[i].words);let k=0,known=0;openOv(SETS[i].ti
      <div class="flash"><div class="fc" id="fc"><div><div class="w2">${esc(w.uz)}</div><div class="ex">Как по-русски?</div><div class="ex" style="margin-top:18px">Нажмите, чтобы перевернуть ↻</div></div><div class="bk"><div class="w1">${esc(w.ru)}</div>${w.g?`<div class="ex">${esc(w.g)}</div>`:''}${w.e.slice(0,2).map(x=>`<div class="ex ru">${esc(x[0])}</div>`).join('')}</div></div></div>
      <div class="row"><button class="sbtn" data-say="${esc(head(w))}" style="width:50px;min-height:50px" aria-label="Eshitish">${I(IC.vol)}</button><button class="btn ghost" id="no" style="min-height:50px">Не знаю</button><button class="btn acc" id="yes" style="min-height:50px">Знаю</button></div>`};
   $('ovB').onclick=e=>{const sb=e.target.closest('[data-say]');if(sb)return speak(sb.dataset.say);
-    if(e.target.closest('#fc')){const c=$('fc');if(!c.classList.contains('on')){c.classList.add('on');speak(head(ws[k]))}else c.classList.remove('on');return}
+    if(e.target.closest('#fc')){const c=$('fc');c.classList.toggle('on');return}
     const w=ws[k];if(e.target.closest('#yes')){S.lv[w.id]=Math.min(5,Math.max(wl(w),2)+1);known++;k++;haptic('ok');draw();return}
     if(e.target.closest('#no')){S.lv[w.id]=0;k++;haptic();draw();return}
     if(e.target.closest('#again'))flash(i);if(e.target.closest('#wt'))wordTest(i)};
