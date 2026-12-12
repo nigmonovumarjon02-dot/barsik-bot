@@ -13,7 +13,9 @@ jobs:
     steps:
       - name: Serverni uyg'otish
         if: env.BOT_URL != ''
-        run: curl -fsS --retry 3 --retry-delay 20 --max-time 90 "$BOT_URL/health"
+        run: |
+          curl -fsS --retry 3 --retry-delay 20 --max-time 90 "$BOT_URL/health"
       - name: Kunlik eslatma
         if: env.BOT_URL != '' && env.CRON_KEY != ''
-        run: curl -fsS --max-time 120 -X POST -H "X-Cron-Key: $CRON_KEY" "$BOT_URL/cron/remind"
+        run: |
+          curl -fsS --max-time 120 -X POST -H "X-Cron-Key: $CRON_KEY" "$BOT_URL/cron/remind"
