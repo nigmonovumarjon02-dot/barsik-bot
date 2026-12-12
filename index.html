@@ -132,19 +132,6 @@ table.t td.ru{font-size:15.5px}
 .stat{background:var(--card2);border:1px solid var(--line);border-radius:14px;padding:10px;text-align:center}
 .stat b{display:block;font-size:22px;font-variant-numeric:tabular-nums}.stat small{color:var(--mute);font-size:12px;font-weight:700}
 
-/* reyting */
-.seg{display:inline-grid;grid-template-columns:1fr 1fr;background:var(--card);border:1px solid var(--line);border-radius:12px;padding:3px;margin:12px 0 8px}
-.seg button{min-height:36px;padding:0 16px;border-radius:9px;font-weight:800;font-size:14px;color:var(--mute)}
-.seg button[aria-selected=true]{background:var(--deep);color:var(--deepInk)}
-.lb{display:grid;gap:8px}
-.fr{display:grid;grid-template-columns:28px 44px 1fr auto;align-items:center;gap:10px;background:var(--card);border:1px solid var(--line);border-radius:16px;padding:8px 12px 8px 8px;width:100%;text-align:left}
-.fr.me{border-color:var(--acc);box-shadow:0 0 0 1px var(--acc) inset}
-.fr .rk{font-weight:800;color:var(--mute);text-align:center}
-.av{width:44px;height:44px;border-radius:50%;background:var(--accbg);color:#fff;display:grid;place-items:center;font-weight:800}
-.fr b{display:block;font-size:15px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.fr small{color:var(--mute);font-size:12.5px}
-.fr .xp{font-weight:800;font-variant-numeric:tabular-nums;text-align:right}.fr .xp small{display:block}
-.dot{display:inline-block;width:8px;height:8px;border-radius:50%;background:var(--ok);margin-left:4px;vertical-align:middle}
-
 /* admin */
 .ul{display:grid;gap:8px;margin-top:8px}
 .u{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:10px 12px;display:grid;gap:6px}
@@ -160,7 +147,7 @@ textarea.f{min-height:90px;resize:vertical}
 nav{position:fixed;left:0;right:0;bottom:0;background:var(--card);border-top:1px solid var(--line);display:flex;justify-content:center;gap:2px;padding:4px 6px calc(4px + env(safe-area-inset-bottom));z-index:10}
 nav button{flex:0 1 130px;border-radius:12px;font-weight:700;font-size:12px;display:grid;justify-items:center;gap:1px;padding:5px 2px;color:var(--mute);min-height:52px}
 nav button[aria-current=page]{color:var(--acc)}
-nav button[hidden]{display:none}
+nav button[hidden]{display:none}nav[hidden]{display:none}body.nonav .page{padding-bottom:calc(24px + env(safe-area-inset-bottom))}
 .toast{position:fixed;left:50%;bottom:calc(80px + env(safe-area-inset-bottom));transform:translate(-50%,20px);background:var(--deep);color:var(--deepInk);padding:10px 16px;border-radius:12px;font-weight:700;font-size:14px;opacity:0;transition:.25s;z-index:40;pointer-events:none;max-width:90vw;text-align:center}
 .toast.on{opacity:1;transform:translate(-50%,0)}
 #lock{position:fixed;inset:0;z-index:50;background:var(--bg);display:grid;place-items:center;padding:24px;text-align:center}
@@ -200,13 +187,7 @@ nav button[hidden]{display:none}
   </div>
 </section>
 
-<section class="page wrap" id="pFr" hidden>
-  <h2 class="ph">Рейтинг</h2>
-  <div class="card" style="margin-top:8px"><b>Пригласите друзей</b><p class="hint" style="margin:4px 0 10px">Они регистрируются в боте, администратор даёт доступ — и вы вместе в рейтинге.</p>
-    <div class="row"><button class="btn acc" id="share">Поделиться</button><button class="btn ghost" id="copy">Скопировать ссылку</button></div></div>
-  <div class="seg" role="tablist" id="seg"><button role="tab" data-s="w" aria-selected="true">Неделя</button><button role="tab" data-s="a" aria-selected="false">Всё время</button></div>
-  <div class="lb" id="lb"><p class="hint">Загрузка…</p></div>
-</section>
+
 
 <section class="page wrap" id="pAdm" hidden>
   <h2 class="ph">Админ-панель</h2>
@@ -226,7 +207,7 @@ nav button[hidden]{display:none}
 </div>
 <div class="toast" id="toast" role="status"></div>
 <div id="lock" hidden><div><div class="ph" style="font-size:30px">Учим русский язык</div><p style="color:var(--mute);max-width:300px;margin:8px auto 0"></p></div></div>
-<nav><button data-p="pHome" aria-current="page"></button><button data-p="pFr"></button><button data-p="pAdm" hidden></button></nav>
+<nav hidden><button data-p="pHome" aria-current="page"></button><button data-p="pAdm"></button></nav>
 
 <script>
 {
@@ -446,18 +427,6 @@ function wordTest(k){
      <div class="row" style="margin:16px 0 28px"><button class="btn ghost" id="home" style="min-height:50px">К темам</button><button class="btn" id="again" style="min-height:50px">Ещё ${N} вопросов</button></div>`;$('ov').scrollTop=0};
   draw()}
 
-/* reyting */
-let FR=null,frMode='w';
-const ini=n=>String(n||'?').trim().split(/\s+/).slice(0,2).map(w=>w[0]).join('').toUpperCase();
-function loadFr(){if(!API){$('lb').innerHTML='<p class="hint">Рейтинг работает только в Telegram.</p>';return}
-  api('friends').then(d=>{FR=d;drawFr()}).catch(e=>{$('lb').innerHTML=`<p class="hint">Не удалось загрузить: ${esc(e.message)}</p>`})}
-function drawFr(){if(!FR)return;const k=frMode==='w'?'wxp':'xp';const us=FR.users.slice().sort((a,b)=>b[k]-a[k]||b.learned-a.learned);
-  $('lb').innerHTML=us.length?us.map((u,i)=>`<div class="fr ${u.id===FR.me?'me':''}"><span class="rk">${i+1}</span><span class="av">${esc(ini(u.name))}</span><span><b>${esc(u.name)}${u.id===FR.me?' (вы)':''}${u.today?'<span class="dot" title="Сегодня активен"></span>':''}</b><small>${u.streak} дн. подряд · выучено ${u.learned}</small></span><span class="xp">${u[k]}<small>XP</small></span></div>`).join(''):'<p class="hint">Пока никого нет.</p>'}
-$('seg').addEventListener('click',e=>{const b=e.target.closest('[data-s]');if(!b)return;frMode=b.dataset.s;document.querySelectorAll('#seg [data-s]').forEach(x=>x.setAttribute('aria-selected',x===b));drawFr()});
-const invite=()=>BOT&&ME?`https://t.me/${BOT}?start=ref_${ME}`:'';
-$('share').addEventListener('click',()=>{const l=invite();if(!l)return toast('Ссылка ещё не готова');const u='https://t.me/share/url?url='+encodeURIComponent(l)+'&text='+encodeURIComponent('Давай вместе учить русский язык!');try{tg.openTelegramLink(u)}catch(e){window.open(u,'_blank')}});
-$('copy').addEventListener('click',()=>{const l=invite();if(!l)return toast('Ссылка ещё не готова');(navigator.clipboard?navigator.clipboard.writeText(l):Promise.reject()).then(()=>toast('Ссылка скопирована')).catch(()=>prompt('Ссылка:',l))});
-
 /* admin */
 let AD=null;const STN={approved:'Есть доступ',pending:'Ожидает',rejected:'Отклонён',new:'Новый',name:'Вводит имя',phone:'Ждём номер'};
 const norm=s=>String(s||'').toLowerCase();
@@ -478,15 +447,15 @@ $('aSend').addEventListener('click',e=>{const b=e.currentTarget,t=$('aMsg').valu
   api('admin/broadcast',{method:'POST',body:JSON.stringify({text:t})}).then(r=>{toast(`Отправлено: ${r.sent} / ${r.users}`);$('aMsg').value=''}).catch(er=>toast(er.message)).finally(()=>{b.disabled=false;b.textContent='Отправить'})});
 
 /* navigatsiya */
-const NAV=[['pHome',IC.list,'Главная'],['pFr',IC.users,'Рейтинг'],['pAdm',IC.shield,'Админ']];
+const NAV=[['pHome',IC.list,'Главная'],['pAdm',IC.shield,'Админ']];
 document.querySelectorAll('nav button').forEach((b,i)=>b.innerHTML=I(NAV[i][1])+NAV[i][2]);
-function go(p){if(p==='pHome'&&!$('pHome').hidden)showView('fold');NAV.forEach(([id])=>$(id).hidden=id!==p);document.querySelectorAll('nav button').forEach(b=>b.setAttribute('aria-current',b.dataset.p===p?'page':'false'));scrollTo(0,0);if(p==='pFr')loadFr();if(p==='pAdm')loadAdm()}
+function go(p){if(p==='pHome'&&!$('pHome').hidden)showView('fold');NAV.forEach(([id])=>$(id).hidden=id!==p);document.querySelectorAll('nav button').forEach(b=>b.setAttribute('aria-current',b.dataset.p===p?'page':'false'));scrollTo(0,0);if(p==='pAdm')loadAdm()}
 document.querySelector('nav').addEventListener('click',e=>{const b=e.target.closest('[data-p]');if(b){go(b.dataset.p);haptic()}});
 
 renderHome();
 const lock=t=>{$('lock').querySelector('p').textContent=t;$('lock').hidden=false;document.body.style.overflow='hidden'};
 if(!API)lock('Откройте приложение через бота в Telegram.');
-else api('state').then(d=>{ME=d.id;ADMIN=!!d.admin;BOT=d.bot||'';document.querySelector('[data-p=pAdm]').hidden=!ADMIN;
+else api('state').then(d=>{ME=d.id;ADMIN=!!d.admin;BOT=d.bot||'';document.querySelector('nav').hidden=!ADMIN;document.body.classList.toggle('nonav',!ADMIN);
   const st=d.state||{};if(st.v===3?(st.last||0)>S.last:!S.last)adopt(st);renderHome();save()})
   .catch(e=>{if(e.status===403)lock('Доступа пока нет. Зарегистрируйтесь в боте и дождитесь разрешения администратора.');else if(e.status===401)lock('Откройте приложение заново через кнопку в боте.')});
 }
