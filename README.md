@@ -69,3 +69,23 @@ uvicorn main:app --port 8000
 ```
 
 `BASE_URL` bo'sh bo'lsa, bot polling rejimida ishlaydi. Mini-ilova faqat https manzilda ochiladi, shuning uchun uni to'liq sinash uchun serverga qo'yish kerak.
+
+## Inkassa bot (shu serverda alohida bot)
+
+`inkassa/` papkasida — Safia filiallari inkassatsiya faylini (`инкасса DD,MM.xlsx`) tayyorlaydigan ikkinchi bot.
+Barsik'dan alohida token, alohida webhook (`/inkassa/webhook`) va bazada alohida jadvallar (`inkassa_*`) bilan ishlaydi.
+`INKASSA_BOT_TOKEN` berilmasa, inkassa o'chiq turadi va Barsik'ka hech narsa ta'sir qilmaydi.
+
+**Sozlamalar (Render → Environment):**
+
+| Nomi | Nima |
+| --- | --- |
+| `INKASSA_BOT_TOKEN` | inkassa botining tokeni (@BotFather) — majburiy |
+| `INKASSA_OWNER_ID` | ixtiyoriy: egasining Telegram ID si (bo'lmasa, birinchi /start bosgan egasi bo'ladi) |
+| `INKASSA_SAFIA_BOT` | ixtiyoriy: Safia Finance botining @username'i |
+| `INKASSA_SANALAR` | ixtiyoriy: nechta oxirgi sana tugma bo'lib chiqsin (standart 5) |
+
+**Ishlash tartibi:** ro'yxatdan o'tish (ism → telefon → egasi ✅/❌) → /start → sana → «… йук / … кушилади» →
+«N ta filial bor» → kechagi bilan solishtirib tasdiq → ✅ → fayl (nusxasi egasiga).
+Reportlar Telegram Business (Safia Finance chati) orqali yoki egasi botga forward qilsa saqlanadi.
+Qoidalar: `inkassa/logic.py` boshida (`DOIMIY_OLIB_TASHLASH`, `DOIMIY_QOSHISH`).

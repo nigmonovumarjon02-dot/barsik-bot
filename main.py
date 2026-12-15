@@ -19,6 +19,14 @@ from sqlalchemy import select
 
 from db import Session, User, Voice, Word, engine, get_or_create, init_db, load_state, users_to_remind
 
+try:  # Inkassa bot — alohida token bilan; xato bo'lsa Barsik baribir ishlaydi
+    import hashlib
+    from inkassa import bot as ink
+    from inkassa import store as ink_store
+except Exception:  # pragma: no cover
+    ink = None
+    logging.getLogger("barsik").exception("Inkassa modulini yuklab bo'lmadi")
+
 log = logging.getLogger("barsik")
 logging.basicConfig(level=logging.INFO)
 INDEX = Path(__file__).resolve().parent / "index.html"
@@ -44,6 +52,31 @@ async def keep_awake() -> None:
             log.warning("keep-awake xato: %s", e)
 
 
+def inkassa_secret() -> str:
+    return hashlib.sha256(("inkassa:" + ink.TOKEN).encode()).hexdigest() if ink and ink.TOKEN else ""
+
+
+async def inkassa_start() -> asyncio.Task | None:
+    """Inkassa botni ulaydi. Har qanday xato shu yerda qoladi — Barsik'ka ta'sir qilmaydi."""
+    if not ink or not ink.TOKEN:
+        return None
+    try:
+        ink_store.init()
+        b = ink.make()
+        if config.BASE_URL:
+            await b.set_webhook(f"{config.BASE_URL}/inkassa/webhook", secret_token=inkassa_secret(),
+                                drop_pending_updates=False, allowed_updates=ink.ALLOWED_UPDATES)
+            log.info("Inkassa webhook o'rnatildi")
+            return None
+        await b.delete_webhook()
+        log.info("Inkassa: polling rejimi (faqat sinash uchun)")
+        return asyncio.create_task(ink.dp.start_polling(b, handle_signals=False,
+                                                        allowed_updates=ink.ALLOWED_UPDATES))
+    except Exception:
+        log.exception("Inkassa botni sozlashda xato")
+        return None
+
+
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     global _polling
@@ -66,7 +99,12 @@ async def lifespan(app: FastAPI):
             log.exception("Botni sozlashda xato")
     else:
         log.warning("BOT_TOKEN berilmagan — faqat mini-ilova ishlaydi")
+    ink_polling = await inkassa_start()
     yield
+    if ink_polling:
+        ink_polling.cancel()
+    if ink and ink.bot:
+        await ink.bot.session.close()
     if awake:
         awake.cancel()
     if _polling:
@@ -106,6 +144,20 @@ async def webhook(request: Request, x_telegram_bot_api_secret_token: str | None 
         raise HTTPException(403)
     data = await request.json()
     await dp.feed_update(bot, Update.model_validate(data, context={"bot": bot}))
+    return {"ok": True}
+
+
+@app.post("/inkassa/webhook")
+async def inkassa_webhook(request: Request, x_telegram_bot_api_secret_token: str | None = Header(default=None)):
+    if not ink or not ink.bot:
+        raise HTTPException(503)
+    if x_telegram_bot_api_secret_token != inkassa_secret():
+        raise HTTPException(403)
+    try:
+        data = await request.json()
+        await ink.dp.feed_update(ink.bot, Update.model_validate(data, context={"bot": ink.bot}))
+    except Exception:
+        log.exception("Inkassa update xatosi")
     return {"ok": True}
 
 

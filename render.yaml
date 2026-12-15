@@ -20,3 +20,5 @@ services:
         generateValue: true
       - key: CRON_KEY
         generateValue: true
+      - key: INKASSA_BOT_TOKEN
+        sync: false

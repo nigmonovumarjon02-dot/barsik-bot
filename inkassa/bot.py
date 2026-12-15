@@ -1,0 +1,318 @@
+"""Inkassa bot (webhook rejimi, barsik-bot serveri ichida).
+
+Ro'yxatdan o'tish: /start -> ism -> telefon (tugma) -> egasiga ✅/❌ so'rov.
+Ish oqimi: /start -> sana tugmalari -> "йук / кушилади" xabari -> "N ta filial bor" ->
+kechagi bilan solishtirib tasdiq so'raydi -> ✅ -> инкасса DD,MM.xlsx (nusxasi egasiga).
+Reportlar: Safia Finance'dan Telegram Business orqali yoki egasi forward qilsa.
+"""
+from __future__ import annotations
+
+import io
+import logging
+import os
+import re
+import shutil
+import tempfile
+from datetime import datetime
+from pathlib import Path
+
+from aiogram import Bot, Dispatcher, F
+from aiogram.filters import Command, CommandStart
+from aiogram.types import (BusinessConnection, CallbackQuery, FSInputFile, InlineKeyboardButton,
+                           InlineKeyboardMarkup, KeyboardButton, Message, ReplyKeyboardMarkup,
+                           ReplyKeyboardRemove)
+
+from . import store
+from .logic import Reja, Sorov, Xato, parse_xabar, tayyorla, yakunla
+
+log = logging.getLogger("inkassa")
+
+TOKEN = os.getenv("INKASSA_BOT_TOKEN", "").strip()
+SAFIA_BOT = os.getenv("INKASSA_SAFIA_BOT", "").strip().lstrip("@").lower()
+SANALAR_SONI = int(os.getenv("INKASSA_SANALAR", "5") or 5)
+REPORT_RE = re.compile(r"^report_(\d{2}\.\d{2}\.\d{4})\.xlsx$", re.I)
+ALLOWED_UPDATES = ["message", "callback_query", "business_connection", "business_message"]
+
+bot: Bot | None = None
+dp = Dispatcher()
+sessiya: dict[int, dict] = {}        # uid -> {"sana": date, "reja": Reja|None, "kutish": bool}
+royxat_bosqich: dict[int, str] = {}  # uid -> "ism" | "tel"
+
+
+# ------------------------------------------------------------------ yordamchilar
+def owner_id() -> int:
+    v = os.getenv("INKASSA_OWNER_ID", "").strip() or store.get_meta("owner_id")
+    return int(v) if v.lstrip("-").isdigit() else 0
+
+
+def ruxsat(uid: int) -> bool:
+    if uid == owner_id():
+        return True
+    u = store.get_user(uid)
+    return bool(u and u.holat == "ruxsat")
+
+
+async def to_owner(text: str, **kw) -> None:
+    if owner_id():
+        await bot.send_message(owner_id(), text, **kw)
+
+
+def fmt(n: int) -> str:
+    return f"{n:,}".replace(",", " ")
+
+
+def royxat(sarlavha: str, items: list[str]) -> str:
+    return f"{sarlavha} ({len(items)}):\n" + "\n".join(f"  • {i}" for i in items) if items else ""
+
+
+async def sanalarni_korsat(chat_id: int) -> None:
+    sanalar = store.report_dates(SANALAR_SONI)
+    if not sanalar:
+        await bot.send_message(chat_id, "Hozircha birorta report yo'q. Safia Finance'dan kelishini kuting.")
+        return
+    kb = InlineKeyboardMarkup(inline_keyboard=[
+        [InlineKeyboardButton(text=f"📅 {d:%d.%m.%Y}", callback_data=f"sana:{d:%Y-%m-%d}")] for d in sanalar])
+    await bot.send_message(chat_id, "Qaysi kunning inkassatsiyasi kerak?", reply_markup=kb)
+
+
+# ------------------------------------------------------------------ ro'yxatdan o'tish
+@dp.message(CommandStart())
+async def start(m: Message) -> None:
+    uid = m.from_user.id
+    if not owner_id():
+        store.set_meta("owner_id", str(uid))
+        await m.answer("Siz botning egasi sifatida belgilandingiz ✅\n"
+                       "Yangi foydalanuvchi ro'yxatdan o'tganda sizga so'rov keladi.")
+    if ruxsat(uid):
+        royxat_bosqich.pop(uid, None)
+        sessiya.pop(uid, None)
+        await sanalarni_korsat(m.chat.id)
+        return
+    u = store.get_user(uid)
+    if u and u.holat == "kutmoqda":
+        await m.answer("So'rovingiz yuborilgan. Ruxsat berilishi bilan sizga xabar keladi.")
+        return
+    if u and u.holat == "rad":
+        await m.answer("Kechirasiz, sizga ruxsat berilmagan.")
+        return
+    royxat_bosqich[uid] = "ism"
+    await m.answer("Assalomu alaykum! 👋\nBoshlash uchun ro'yxatdan o'ting.\n<b>Ism va familiyangizni yozing:</b>",
+                   parse_mode="HTML", reply_markup=ReplyKeyboardRemove())
+
+
+async def royxat_ism(m: Message) -> None:
+    uid = m.from_user.id
+    store.upsert_user(uid, ism=m.text.strip()[:120], holat="toldirmoqda", username=m.from_user.username or "")
+    royxat_bosqich[uid] = "tel"
+    kb = ReplyKeyboardMarkup(keyboard=[[KeyboardButton(text="📱 Telefon raqamni yuborish", request_contact=True)]],
+                             resize_keyboard=True, one_time_keyboard=True)
+    await m.answer("Rahmat! Endi <b>telefon raqamingizni</b> yuboring — pastdagi tugmani bosing.",
+                   parse_mode="HTML", reply_markup=kb)
+
+
+@dp.message(F.contact)
+async def royxat_tel(m: Message) -> None:
+    uid = m.from_user.id
+    if royxat_bosqich.get(uid) != "tel":
+        return
+    if m.contact.user_id != uid:
+        await m.answer("Iltimos, o'zingizning raqamingizni tugma orqali yuboring.")
+        return
+    u = store.upsert_user(uid, tel=m.contact.phone_number, holat="kutmoqda")
+    royxat_bosqich.pop(uid, None)
+    await m.answer("Rahmat! So'rovingiz yuborildi. Ruxsat berilishi bilan sizga xabar keladi.",
+                   reply_markup=ReplyKeyboardRemove())
+    kb = InlineKeyboardMarkup(inline_keyboard=[[
+        InlineKeyboardButton(text="✅ Ruxsat berish", callback_data=f"rux:{uid}"),
+        InlineKeyboardButton(text="❌ Rad etish", callback_data=f"rad:{uid}")]])
+    await to_owner(f"🙋 Yangi so'rov\nIsm: {u.ism}\nTelefon: +{u.tel.lstrip('+')}\n"
+                   f"Telegram: {'@' + u.username if u.username else m.from_user.full_name}\nid: {uid}",
+                   reply_markup=kb)
+
+
+@dp.callback_query(F.data.startswith(("rux:", "rad:")))
+async def ruxsat_qaror(c: CallbackQuery) -> None:
+    if c.from_user.id != owner_id():
+        return await c.answer()
+    uid = int(c.data[4:])
+    ok = c.data.startswith("rux:")
+    store.upsert_user(uid, holat="ruxsat" if ok else "rad")
+    await c.message.edit_text((c.message.text or "") + ("\n\n✅ Ruxsat berildi" if ok else "\n\n❌ Rad etildi"))
+    await bot.send_message(uid, "✅ Sizga ruxsat berildi! /start bosing." if ok
+                           else "Kechirasiz, so'rovingiz rad etildi.")
+    await c.answer()
+
+
+# ------------------------------------------------------------------ inkassatsiya
+@dp.callback_query(F.data.startswith("sana:"))
+async def sana_tanlandi(c: CallbackQuery) -> None:
+    if not ruxsat(c.from_user.id):
+        return await c.answer()
+    d = datetime.strptime(c.data[5:], "%Y-%m-%d").date()
+    sessiya[c.from_user.id] = {"sana": d, "reja": None, "kutish": True}
+    await c.message.edit_text(f"📅 {d:%d.%m.%Y} tanlandi.")
+    await c.message.answer(
+        "Menga yuboring: qaysi filiallar <b>йук</b> va qaysilari <b>кушилади</b>.\n\n"
+        "Masalan:\nКибрай йук\nЧирчик йук\n13.12.26 Алмалик кушилади\n12.12.26 Глинка 2.000.000 кушилади\n\n"
+        "Hech narsa bo'lmasa — «йук» deb yozing.", parse_mode="HTML")
+    await c.answer()
+
+
+def tasdiq_matni(r: Reja) -> str:
+    fil, huj, summa = r.natija_soni(kechagini_qosh=True)
+    parts = [
+        f"🔎 {r.sana:%d.%m.%Y} — kechagi ({r.kechagi:%d.%m}) bilan solishtirdim.",
+        royxat("➕ Kechagida bor, bugun yo'q — 0 bilan qo'shiladi", r.kechagidan),
+        royxat("➖ O'chiriladi", r.ochiriladi),
+        royxat("📥 Qo'shiladi", [f"{q[0][:5]} {q[1]} — {fmt(q[4])}" for q in r.qoshiladi]),
+        f"Natija: {fil} ta filial + {len(r.qoshiladi)} = {huj} ta hujjat\nJami: {fmt(summa)} so'm",
+    ]
+    if r.ogohlantirish:
+        parts.append("⚠️ " + "\n⚠️ ".join(r.ogohlantirish))
+    parts.append("Shular to'g'rimi?")
+    return "\n\n".join(p for p in parts if p)
+
+
+def tasdiq_tugmalari(r: Reja) -> InlineKeyboardMarkup:
+    rows = [[InlineKeyboardButton(text="✅ To'g'ri, faylni yubor", callback_data="ok:1")]]
+    if r.kechagidan:
+        rows.append([InlineKeyboardButton(text="✅ To'g'ri, lekin kechagidagilarsiz", callback_data="ok:0")])
+    rows.append([InlineKeyboardButton(text="✏️ Qaytadan yozaman", callback_data="qayta")])
+    return InlineKeyboardMarkup(inline_keyboard=rows)
+
+
+@dp.message(F.text & ~F.text.startswith("/"))
+async def xabar(m: Message) -> None:
+    uid = m.from_user.id
+    if royxat_bosqich.get(uid) == "ism":
+        return await royxat_ism(m)
+    if royxat_bosqich.get(uid) == "tel":
+        await m.answer("Telefon raqamni pastdagi tugma orqali yuboring 👇")
+        return
+    if not ruxsat(uid):
+        await m.answer("Botdan foydalanish uchun /start bosib ro'yxatdan o'ting.")
+        return
+    s = sessiya.get(uid)
+    if not s or not s.get("kutish"):
+        await sanalarni_korsat(m.chat.id)
+        return
+    sorov = Sorov(sana=s["sana"])
+    if not re.fullmatch(r"\s*(йук|йўқ|yo'?q|нет)\s*", m.text.lower()):
+        parse_xabar(m.text, sorov)
+        if not sorov.yoq and not sorov.qoshish:
+            await m.answer("Tushunmadim 🤔 Har bir qatorda «... йук» yoki «DD.MM.YY ... кушилади» bo'lsin.")
+            return
+    papka = store.dump_reports(s["sana"])
+    try:
+        reja = tayyorla(sorov, papka)
+    except Xato as e:
+        await m.answer(f"⏳ {e}")
+        return
+    finally:
+        shutil.rmtree(papka, ignore_errors=True)
+    s["reja"], s["kutish"] = reja, False
+    await m.answer(f"📊 {reja.sana:%d.%m.%Y} kuni reportda {reja.filiallar} ta filial bor.")
+    await m.answer(tasdiq_matni(reja), reply_markup=tasdiq_tugmalari(reja))
+
+
+@dp.callback_query(F.data == "qayta")
+async def qayta(c: CallbackQuery) -> None:
+    s = sessiya.get(c.from_user.id)
+    if s:
+        s["kutish"], s["reja"] = True, None
+    await c.message.edit_reply_markup(reply_markup=None)
+    await c.message.answer("Mayli, qaytadan yozing: qaysilari йук, qaysilari кушилади.")
+    await c.answer()
+
+
+@dp.callback_query(F.data.startswith("ok:"))
+async def tasdiq(c: CallbackQuery) -> None:
+    s = sessiya.get(c.from_user.id)
+    if not s or not s.get("reja"):
+        await c.answer("Sessiya eskirgan, /start bosing.", show_alert=True)
+        return
+    await c.message.edit_reply_markup(reply_markup=None)
+    out = Path(tempfile.mkdtemp(prefix="inkassa_out_"))
+    try:
+        n = yakunla(s["reja"], out, kechagini_qosh=c.data == "ok:1")
+        caption = (f"инкасса {s['sana']:%d.%m.%Y}\nFiliallar: {n.filiallar} | Hujjatlar: {n.hujjatlar}\n"
+                   f"Jami: {fmt(n.summa)} so'm")
+        await bot.send_document(c.message.chat.id, FSInputFile(n.fayl), caption=caption)
+        if owner_id() and c.from_user.id != owner_id():
+            izoh = "\n".join(n.izoh + [f"⚠️ {o}" for o in n.ogohlantirish])
+            await bot.send_document(owner_id(), FSInputFile(n.fayl),
+                                    caption=f"📤 {c.from_user.full_name} oldi.\n{caption}\n\n{izoh}"[:1024])
+    finally:
+        shutil.rmtree(out, ignore_errors=True)
+    sessiya.pop(c.from_user.id, None)
+    await c.answer("Tayyor ✅")
+
+
+# ------------------------------------------------------------------ reportlarni qabul qilish
+async def save_report(m: Message) -> bool:
+    doc = m.document
+    mt = REPORT_RE.match(doc.file_name or "") if doc else None
+    if not mt:
+        return False
+    sana = datetime.strptime(mt.group(1), "%d.%m.%Y").date()
+    buf = io.BytesIO()
+    await bot.download(doc, destination=buf)
+    store.save_report(sana, buf.getvalue())
+    log.info("Report saqlandi: %s", sana)
+    await to_owner(f"📥 report_{sana:%d.%m.%Y}.xlsx saqlandi.")
+    return True
+
+
+@dp.business_connection()
+async def on_connection(bc: BusinessConnection) -> None:
+    if not owner_id():
+        store.set_meta("owner_id", str(bc.user.id))
+    await to_owner("🔗 Business ulanish " + ("yoqildi." if bc.is_enabled else "o'chirildi."))
+
+
+@dp.business_message()
+async def on_business(m: Message) -> None:
+    u = m.from_user
+    if u and u.is_bot and (not SAFIA_BOT or (u.username or "").lower() == SAFIA_BOT):
+        await save_report(m)
+
+
+@dp.message(F.document)
+async def doc(m: Message) -> None:
+    if m.from_user.id == owner_id() and not await save_report(m):
+        await m.answer("Bu report_DD.MM.YYYY.xlsx fayli emas.")
+
+
+# ------------------------------------------------------------------ egasi buyruqlari
+@dp.message(Command("holat"))
+async def holat(m: Message) -> None:
+    if m.from_user.id != owner_id():
+        return
+    sanalar = ", ".join(f"{d:%d.%m}" for d in store.report_dates(SANALAR_SONI)) or "yo'q"
+    belgi = {"ruxsat": "✅", "kutmoqda": "⏳", "rad": "❌"}
+    odam = [f"{belgi[u.holat]} {u.ism} {('+' + u.tel.lstrip('+')) if u.tel else ''} — id {u.tg_id}"
+            for u in store.users()]
+    await m.answer(f"Reportlar: {sanalar}\n\nFoydalanuvchilar:\n" + ("\n".join(odam) or "yo'q") +
+                   "\n\nRuxsatni bekor qilish: /olib <id>\nRuxsat berish: /ruxsat <id>")
+
+
+@dp.message(Command("ruxsat", "olib"))
+async def ruxsat_buyruq(m: Message) -> None:
+    if m.from_user.id != owner_id():
+        return
+    ber = m.text.startswith("/ruxsat")
+    ids = [int(x) for x in re.findall(r"\d+", m.text or "")]
+    for i in ids:
+        store.upsert_user(i, holat="ruxsat" if ber else "rad")
+        sessiya.pop(i, None)
+        if ber:
+            await bot.send_message(i, "✅ Sizga ruxsat berildi! /start bosing.")
+    await m.answer(("Ruxsat berildi: " if ber else "Ruxsat bekor qilindi: ") + (", ".join(map(str, ids)) or "—"))
+
+
+# ------------------------------------------------------------------ server bilan ulash
+def make() -> Bot | None:
+    global bot
+    if TOKEN and bot is None:
+        bot = Bot(TOKEN)
+    return bot

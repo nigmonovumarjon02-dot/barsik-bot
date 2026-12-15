@@ -1,0 +1,300 @@
+"""Inkassatsiya faylini yig'ish logikasi.
+
+Qoidalar:
+1. DOIMIY_OLIB_TASHLASH filiallari har doim olib tashlanadi.
+2. DOIMIY_QOSHISH filiallari reportda bo'lmasa, 0 summa bilan qo'shiladi.
+3. Filiallar soni inkassator aytgan "spisok" sonidan kam bo'lsa, kechagi report bilan
+   solishtirib, yetishmaganlari 0 summa bilan qo'shiladi (kechagi summa olinmaydi).
+4. Inkassator "йук" degan filiallar o'chiriladi.
+5. "кушилади" deganlar pastga qo'shiladi: summa yozilgan bo'lsa o'sha summa,
+   bo'lmasa o'sha kunning reportidan (smenalar bitta qatorga jamlanadi).
+6. Hujjatlar soni (filiallar + qo'shilganlar) inkassatorning итого si bilan tekshiriladi.
+7. "Точка" bo'yicha A->Я saralanadi, takrorlar qizil, filtr, oxirida Итого.
+"""
+from __future__ import annotations
+
+import re
+from dataclasses import dataclass, field
+from datetime import date, datetime, timedelta
+from pathlib import Path
+
+import openpyxl
+from openpyxl.formatting.rule import Rule
+from openpyxl.styles import Alignment, Border, Font, PatternFill, Side
+from openpyxl.styles.differential import DifferentialStyle
+
+DOIMIY_OLIB_TASHLASH = {"W052", "W069", "W088", "W119", "W218", "W227"}
+DOIMIY_QOSHISH = {"W124": "W124 S Сити Молл экс"}
+
+
+# ---------------------------------------------------------------- nomlar
+def norm(s: str) -> str:
+    s = s.lower()
+    for a, b in (("ы", "и"), ("й", "и"), ("ё", "е"), ("ў", "у"), ("қ", "к"),
+                 ("ғ", "г"), ("ҳ", "х"), ("ъ", ""), ("ь", ""), ("-", " "), ("‘", ""), ("'", "")):
+        s = s.replace(a, b)
+    return re.sub(r"\s+", " ", s).strip()
+
+
+def code(tochka: str) -> str:
+    return tochka.split()[0]
+
+
+def name_part(tochka: str) -> str:
+    """'W161 S Чирчик Юсупов' -> 'Чирчик Юсупов', 'W111 s mini Бузбазар' -> 'mini Бузбазар'."""
+    return re.sub(r"^W\d+\s+(S\s+)?", "", tochka, flags=re.I)
+
+
+def find_branch(name: str, tochkalar: list[str]) -> list[str]:
+    """Inkassator yozgan nom bo'yicha filialni topadi. Avval to'liq mos, keyin 'mini'siz."""
+    n = norm(name)
+    exact = [t for t in tochkalar if norm(name_part(t)) == n]
+    if exact:
+        return exact
+    return [t for t in tochkalar if norm(re.sub(r"^mini\s+", "", name_part(t), flags=re.I)) == n]
+
+
+# ---------------------------------------------------------------- inkassator xabari
+@dataclass
+class Sorov:
+    sana: date | None = None
+    spisok: int | None = None
+    yoq: list[str] = field(default_factory=list)
+    qoshish: list[tuple[date, str, int | None]] = field(default_factory=list)
+    itogo: int | None = None
+
+    def tayyor(self) -> bool:
+        return self.sana is not None and self.itogo is not None
+
+
+def _sana(s: str) -> date:
+    d, m, y = s.split(".")
+    y = int(y) + (2000 if len(y) == 2 else 0)
+    return date(y, int(m), int(d))
+
+
+SANA_RE = r"(\d{1,2}\.\d{1,2}\.\d{2,4})"
+
+
+def parse_xabar(matn: str, sorov: Sorov | None = None) -> Sorov:
+    """Inkassatorning bir yoki bir nechta xabarini o'qiydi (ketma-ket chaqirsa bo'ladi)."""
+    s = sorov or Sorov()
+    for line in matn.splitlines():
+        line = line.strip()
+        if not line:
+            continue
+        low = norm(line)
+        if re.fullmatch(SANA_RE, line):
+            s.sana = _sana(line)
+            continue
+        m = re.search(r"(\d+)\s*та\s*филиал", low)
+        if m:
+            s.spisok = int(m.group(1))
+            continue
+        m = re.search(r"(?:итого|жами)\D*(\d+)", low)
+        if m:
+            s.itogo = int(m.group(1))
+            continue
+        m = re.match(r"^(.+?)\s+(иук|иок|yoq|yuq|нет)\.?$", low)
+        if m:
+            s.yoq.append(line[: len(line) - len(line.split()[-1])].strip())
+            continue
+        m = re.match(SANA_RE + r"\s+(.+?)\s+(кушилади|кушилсин|qoshiladi|qo'shiladi)\.?$", line, flags=re.I) \
+            or re.match(SANA_RE + r"\s+(.+?)\s+(кушилади|кушилсин)\.?$", low)
+        if m:
+            d, rest = _sana(m.group(1)), m.group(2).strip()
+            sm = re.search(r"\s(\d[\d.\s,]*\d|\d)$", rest)
+            summa = None
+            if sm and len(re.sub(r"\D", "", sm.group(1))) >= 4:
+                summa = int(re.sub(r"\D", "", sm.group(1)))
+                rest = rest[: sm.start()].strip()
+            s.qoshish.append((d, rest, summa))
+    return s
+
+
+# ---------------------------------------------------------------- reportlar
+def report_path(folder: Path, d: date) -> Path:
+    return folder / f"report_{d:%d.%m.%Y}.xlsx"
+
+
+def load_report(path: Path) -> list[list]:
+    ws = openpyxl.load_workbook(path, data_only=True)["Отчет"]
+    rows = []
+    for r in ws.iter_rows(min_row=2, values_only=True):
+        if r[1]:
+            rows.append([r[0], r[1], r[2], r[3], r[4] or 0])
+    return rows
+
+
+class Xato(Exception):
+    pass
+
+
+@dataclass
+class Reja:
+    """Tasdiqlashdan oldingi tahlil."""
+    sana: date
+    rows: list[list]                       # doimiy qoidalardan keyingi bugungi qatorlar
+    filiallar: int                         # shu kundagi filiallar soni
+    kechagi: date
+    kechagidan: list[str]                  # kechagida bor, bugun yo'q -> 0 bilan qo'shiladi
+    ochiriladi: list[str]                  # inkassator "йук" deganlari
+    qoshiladi: list[list]                  # [sana, tochka, firma, schet, summa]
+    ogohlantirish: list[str]
+    firma: str = ""
+    schet: str = ""
+
+    def natija_soni(self, kechagini_qosh: bool = True) -> tuple[int, int, int]:
+        """(filiallar, hujjatlar, summa) — tasdiqlansa nima chiqadi."""
+        fil = self.filiallar + (len(self.kechagidan) if kechagini_qosh else 0) - len(self.ochiriladi)
+        summa = sum(r[4] for r in self.rows if r[1] not in self.ochiriladi) + sum(r[4] for r in self.qoshiladi)
+        return fil, fil + len(self.qoshiladi), summa
+
+
+@dataclass
+class Natija:
+    fayl: Path
+    filiallar: int
+    hujjatlar: int
+    summa: int
+    ogohlantirish: list[str]
+    izoh: list[str]
+
+
+def filiallar_soni(rows) -> int:
+    return len({code(r[1]) for r in rows})
+
+
+def mavjud_sanalar(reports: Path) -> list[date]:
+    out = []
+    for p in reports.glob("report_*.xlsx"):
+        try:
+            out.append(datetime.strptime(p.stem[7:], "%d.%m.%Y").date())
+        except ValueError:
+            pass
+    return sorted(out, reverse=True)
+
+
+def tayyorla(sorov: Sorov, reports: Path) -> Reja:
+    if not sorov.sana:
+        raise Xato("Sana tanlanmagan.")
+    d = sorov.sana
+    p = report_path(reports, d)
+    if not p.exists():
+        raise Xato(f"{p.name} hali yo'q (Safia Finance'dan kelmagan).")
+    bugun = load_report(p)
+    firma, schet = bugun[0][2], bugun[0][3]
+    sana_s = f"{d:%d.%m.%Y}"
+    ogoh: list[str] = []
+
+    rows = [r for r in bugun if code(r[1]) not in DOIMIY_OLIB_TASHLASH]
+    for k, nom in DOIMIY_QOSHISH.items():
+        if not any(code(r[1]) == k for r in rows):
+            rows.append([sana_s, nom, firma, schet, 0])
+
+    kechagi = d - timedelta(days=1)
+    kp = report_path(reports, kechagi)
+    kechagidan: list[str] = []
+    if kp.exists():
+        bor = {code(r[1]) for r in rows}
+        for t in sorted({r[1] for r in load_report(kp)}):
+            if code(t) not in bor and code(t) not in DOIMIY_OLIB_TASHLASH:
+                kechagidan.append(t)
+                bor.add(code(t))
+    else:
+        ogoh.append(f"Kechagi report ({kp.name}) yo'q, solishtirib bo'lmadi.")
+
+    hammasi = sorted({r[1] for r in rows} | set(kechagidan))
+    ochir: list[str] = []
+    for nom in sorov.yoq:
+        top = find_branch(nom, hammasi)
+        if len(top) != 1:
+            ogoh.append(f"'{nom} йук' — filial {'topilmadi' if not top else 'aniq emas: ' + ', '.join(top)}.")
+        elif top[0] not in ochir:
+            ochir.append(top[0])
+
+    qosh: list[list] = []
+    for qd, nom, summa in sorov.qoshish:
+        qp = report_path(reports, qd)
+        manba = load_report(qp) if qp.exists() else []
+        top = find_branch(nom, sorted({r[1] for r in manba} | {r[1] for r in bugun}))
+        if len(top) != 1:
+            ogoh.append(f"'{qd:%d.%m} {nom} кушилади' — filial {'topilmadi' if not top else 'aniq emas'}.")
+            continue
+        t = top[0]
+        if summa is None:
+            if not manba:
+                ogoh.append(f"{t}: {qp.name} yo'q, summani olib bo'lmadi.")
+                continue
+            summa = sum(r[4] for r in manba if r[1] == t)
+            if summa == 0:
+                ogoh.append(f"{t}: {qd:%d.%m} reportida summasi 0.")
+        qosh.append([f"{qd:%d.%m.%Y}", t, firma, schet, summa])
+
+    return Reja(d, rows, filiallar_soni(rows), kechagi, kechagidan, ochir, qosh, ogoh, firma, schet)
+
+
+def yakunla(reja: Reja, chiqish: Path, kechagini_qosh: bool = True) -> Natija:
+    sana_s = f"{reja.sana:%d.%m.%Y}"
+    rows = [list(r) for r in reja.rows]
+    izoh = []
+    if kechagini_qosh:
+        for t in reja.kechagidan:
+            rows.append([sana_s, t, reja.firma, reja.schet, 0])
+            izoh.append(f"Kechagidan 0 bilan qo'shildi: {t}")
+    rows = [r for r in rows if r[1] not in reja.ochiriladi]
+    izoh += [f"O'chirildi: {t}" for t in reja.ochiriladi]
+    izoh += [f"Qo'shildi: {r[0][:5]} {r[1]} — {r[4]:,}".replace(",", " ") for r in reja.qoshiladi]
+    allr = sorted(rows + reja.qoshiladi, key=lambda r: r[1].lower())
+    fayl = chiqish / f"инкасса {reja.sana:%d,%m}.xlsx"
+    _yoz(allr, fayl)
+    fil = filiallar_soni(rows)
+    return Natija(fayl, fil, fil + len(reja.qoshiladi), sum(r[4] for r in allr), list(reja.ogohlantirish), izoh)
+
+
+def yig(sorov: Sorov, reports: Path, chiqish: Path) -> Natija:
+    """Bir qadamda: kechagidan qo'shish faqat spisok soni kam bo'lsa (inkassator aytgan son bilan)."""
+    reja = tayyorla(sorov, reports)
+    qosh = bool(sorov.spisok and reja.filiallar < sorov.spisok)
+    n = yakunla(reja, chiqish, kechagini_qosh=qosh)
+    if sorov.spisok and reja.filiallar + (len(reja.kechagidan) if qosh else 0) != sorov.spisok:
+        n.ogohlantirish.append(f"Spisokda {reja.filiallar} ta filial, inkassator {sorov.spisok} ta dedi.")
+    if sorov.itogo and n.hujjatlar != sorov.itogo:
+        n.ogohlantirish.append(f"Hujjatlar {n.hujjatlar} ta chiqdi, inkassator итого {sorov.itogo} dedi.")
+    return n
+
+
+def _yoz(rows: list[list], fayl: Path) -> None:
+    wb = openpyxl.Workbook()
+    ws = wb.active
+    ws.title = "Отчет"
+    ws.append(["Дата", "Точка", "Фирма", "Счет", "Сумма"])
+    for r in rows:
+        ws.append(r)
+    last = len(rows) + 1
+    thin = Side(style="thin", color="BFBFBF")
+    for row in ws.iter_rows(min_row=1, max_row=last, max_col=5):
+        for c in row:
+            c.border = Border(left=thin, right=thin, top=thin, bottom=thin)
+    for c in ws[1]:
+        c.font = Font(bold=True)
+        c.alignment = Alignment(horizontal="center")
+    acc = '_-* # ##0_-;-* # ##0_-;_-* "-"_-;_-@_-'
+    for (c,) in ws.iter_rows(min_row=2, max_row=last, min_col=5, max_col=5):
+        c.number_format = acc
+    for (c,) in ws.iter_rows(min_row=2, max_row=last, min_col=4, max_col=4):
+        c.number_format = "@"
+    ws.auto_filter.ref = f"A1:E{last}"
+    ws.conditional_formatting.add(
+        f"B2:B{last}",
+        Rule(type="duplicateValues", dxf=DifferentialStyle(
+            font=Font(color="9C0006"), fill=PatternFill(bgColor="FFC7CE", fill_type="solid"))))
+    ws.cell(row=last + 2, column=4, value="Итого").font = Font(bold=True)
+    c = ws.cell(row=last + 2, column=5, value=f"=SUM(E2:E{last})")
+    c.font = Font(bold=True)
+    c.number_format = acc
+    for k, w in zip("ABCDE", [11, 32, 27, 23, 15]):
+        ws.column_dimensions[k].width = w
+    ws.freeze_panes = "A2"
+    fayl.parent.mkdir(parents=True, exist_ok=True)
+    wb.save(fayl)
