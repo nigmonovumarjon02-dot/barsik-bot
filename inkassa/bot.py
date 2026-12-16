@@ -296,6 +296,11 @@ async def tasdiq(c: CallbackQuery) -> None:
         return
     await c.message.edit_reply_markup(reply_markup=None)
     n, (nom, data) = s["natija"], s["fayl"]
+    try:  # statistika uchun saqlaymiz (xato bo'lsa ham tasdiq to'xtamaydi)
+        n.fayl = _BytesFayl(nom, data)
+        store.save_kun(s["reja"], n, c.from_user.full_name)
+    except Exception:
+        log.exception("Statistikaga saqlab bo'lmadi")
     await c.message.answer(f"✅ Tasdiqlandi. {nom} — {n.hujjatlar} ta hujjat, {fmt(n.summa)} so'm. Rahmat!")
     if owner_id() and c.from_user.id != owner_id():
         izoh = "\n".join(n.izoh + [f"⚠️ {o}" for o in n.ogohlantirish])
@@ -305,6 +310,14 @@ async def tasdiq(c: CallbackQuery) -> None:
                      f"Hujjatlar: {n.hujjatlar}\nJami: {fmt(n.summa)} so'm\n\n{izoh}")[:1024])
     sessiya.pop(c.from_user.id, None)
     await c.answer("Tayyor ✅")
+    try:  # egasiga: topshirilmay qolgan kunlar
+        from .stats import qarzdorlar_matni
+        d = s["sana"]
+        matn = qarzdorlar_matni(d.year, d.month)
+        if matn:
+            await to_owner(matn + "\n\n📊 Batafsil — «Statistika» tugmasi.")
+    except Exception:
+        log.exception("Qarzdorlar xabari")
 
 
 # ------------------------------------------------------------------ reportlarni qabul qilish
@@ -374,6 +387,21 @@ async def ruxsat_buyruq(m: Message) -> None:
         if ber:
             await bot.send_message(i, "✅ Sizga ruxsat berildi! /start bosing.")
     await m.answer(("Ruxsat berildi: " if ber else "Ruxsat bekor qilindi: ") + (", ".join(map(str, ids)) or "—"))
+
+
+class _BytesFayl:
+    """save_kun fayl nomi va baytlarini Path kabi o'qiydi."""
+    def __init__(self, name: str, data: bytes):
+        self.name, self._d = name, data
+
+    def read_bytes(self) -> bytes:
+        return self._d
+
+
+async def menyu_tugmasi(base_url: str) -> None:
+    from aiogram.types import MenuButtonWebApp, WebAppInfo
+    await bot.set_chat_menu_button(menu_button=MenuButtonWebApp(
+        text="📊 Statistika", web_app=WebAppInfo(url=f"{base_url}/inkassa/app/")))
 
 
 # ------------------------------------------------------------------ server bilan ulash

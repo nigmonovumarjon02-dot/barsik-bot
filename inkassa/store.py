@@ -109,3 +109,103 @@ def users() -> list[IUser]:
         for u in out:
             s.expunge(u)
         return out
+
+
+# ================================================================ statistika uchun tarix
+from sqlalchemy import Integer, Text, delete  # noqa: E402
+
+
+class Kun(Base):
+    """Tasdiqlangan inkassatsiya (bitta fayl = bitta kun)."""
+    __tablename__ = "inkassa_kun"
+    sana: Mapped[date] = mapped_column(Date, primary_key=True)
+    tasdiqlagan: Mapped[str] = mapped_column(String(128), default="")
+    vaqt: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=lambda: datetime.now(timezone.utc))
+    filiallar: Mapped[int] = mapped_column(Integer, default=0)
+    hujjatlar: Mapped[int] = mapped_column(Integer, default=0)
+    jami: Mapped[int] = mapped_column(BigInteger, default=0)
+    fayl_nomi: Mapped[str] = mapped_column(String(64), default="")
+    fayl: Mapped[bytes] = mapped_column(LargeBinary, default=b"")
+
+
+class Qator(Base):
+    """Fayldagi har bir qator. turi: report | doimiy | kechagidan | qoshilgan."""
+    __tablename__ = "inkassa_qator"
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    kun: Mapped[date] = mapped_column(Date, index=True)        # qaysi faylga kirgan
+    sana: Mapped[date] = mapped_column(Date, index=True)       # qator sanasi (qaysi kunning puli)
+    kod: Mapped[str] = mapped_column(String(16), index=True)
+    tochka: Mapped[str] = mapped_column(String(128))
+    summa: Mapped[int] = mapped_column(BigInteger, default=0)
+    turi: Mapped[str] = mapped_column(String(16), default="report")
+
+
+class Harakat(Base):
+    """O'chirilgan filiallar va vneseniyalar. turi: ochirildi | vnesenie."""
+    __tablename__ = "inkassa_harakat"
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    kun: Mapped[date] = mapped_column(Date, index=True)
+    sana: Mapped[date] = mapped_column(Date)
+    kod: Mapped[str] = mapped_column(String(16), index=True)
+    tochka: Mapped[str] = mapped_column(String(128))
+    turi: Mapped[str] = mapped_column(String(16))
+    summa: Mapped[int] = mapped_column(BigInteger, default=0)
+    izoh: Mapped[str] = mapped_column(Text, default="")
+
+
+def _d(s: str) -> date:
+    return datetime.strptime(str(s)[:10], "%d.%m.%Y").date()
+
+
+def save_kun(reja, natija, tasdiqlagan: str) -> None:
+    """Tasdiqlangan kunni (qayta tasdiqlansa — almashtirib) saqlaydi."""
+    kun = reja.sana
+    with Session(engine) as s, s.begin():
+        for M in (Qator, Harakat):
+            s.execute(delete(M).where(M.kun == kun))
+        k = s.get(Kun, kun) or Kun(sana=kun)
+        k.tasdiqlagan, k.vaqt = tasdiqlagan, datetime.now(timezone.utc)
+        k.filiallar, k.hujjatlar, k.jami = natija.filiallar, natija.hujjatlar, int(natija.summa)
+        k.fayl_nomi, k.fayl = natija.fayl.name, natija.fayl.read_bytes()
+        s.add(k)
+        for sana, tochka, summa, turi in natija.qatorlar:
+            s.add(Qator(kun=kun, sana=_d(sana), kod=tochka.split()[0], tochka=tochka, summa=summa, turi=turi))
+        bugun = {r[1]: r for r in reja.rows}
+        for t in reja.ochiriladi:
+            s.add(Harakat(kun=kun, sana=kun, kod=t.split()[0], tochka=t, turi="ochirildi",
+                          summa=int(sum(r[4] for r in reja.rows if r[1] == t))))
+        for t, sana, vn, eski, yangi in reja.vnesenie:
+            s.add(Harakat(kun=kun, sana=_d(sana), kod=t.split()[0], tochka=t, turi="vnesenie", summa=vn,
+                          izoh=f"{eski} -> {yangi}"))
+
+
+def kunlar(boshi: date, oxiri: date) -> list[Kun]:
+    with Session(engine) as s:
+        out = list(s.scalars(select(Kun).where(Kun.sana >= boshi, Kun.sana <= oxiri).order_by(Kun.sana)))
+        for k in out:
+            s.expunge(k)
+        return out
+
+
+def qatorlar(boshi: date, oxiri: date) -> list[Qator]:
+    """Shu oraliqdagi kunlarning puli (sana bo'yicha) — keyin qo'shilganlari ham."""
+    with Session(engine) as s:
+        out = list(s.scalars(select(Qator).where(Qator.sana >= boshi, Qator.sana <= oxiri)))
+        for q in out:
+            s.expunge(q)
+        return out
+
+
+def harakatlar(boshi: date, oxiri: date) -> list[Harakat]:
+    with Session(engine) as s:
+        out = list(s.scalars(select(Harakat).where(Harakat.kun >= boshi, Harakat.kun <= oxiri)
+                             .order_by(Harakat.kun)))
+        for h in out:
+            s.expunge(h)
+        return out
+
+
+def kun_fayli(kun: date) -> tuple[str, bytes] | None:
+    with Session(engine) as s:
+        k = s.get(Kun, kun)
+        return (k.fayl_nomi, k.fayl) if k and k.fayl else None

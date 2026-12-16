@@ -67,6 +67,10 @@ async def inkassa_start() -> asyncio.Task | None:
             await b.set_webhook(f"{config.BASE_URL}/inkassa/webhook", secret_token=inkassa_secret(),
                                 drop_pending_updates=False, allowed_updates=ink.ALLOWED_UPDATES)
             log.info("Inkassa webhook o'rnatildi")
+            try:
+                await ink.menyu_tugmasi(config.BASE_URL)
+            except Exception:
+                log.exception("Inkassa menyu tugmasi")
             return None
         await b.delete_webhook()
         log.info("Inkassa: polling rejimi (faqat sinash uchun)")
@@ -145,6 +149,14 @@ async def webhook(request: Request, x_telegram_bot_api_secret_token: str | None 
     data = await request.json()
     await dp.feed_update(bot, Update.model_validate(data, context={"bot": bot}))
     return {"ok": True}
+
+
+if ink:
+    try:
+        from inkassa.webapp import router as ink_router
+        app.include_router(ink_router)
+    except Exception:
+        log.exception("Inkassa mini-ilovasini ulab bo'lmadi")
 
 
 @app.post("/inkassa/webhook")

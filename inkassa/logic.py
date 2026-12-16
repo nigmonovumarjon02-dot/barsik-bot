@@ -194,6 +194,7 @@ class Natija:
     summa: int
     ogohlantirish: list[str]
     izoh: list[str]
+    qatorlar: list[tuple] = field(default_factory=list)   # (sana, tochka, summa, turi) — statistika uchun
 
 
 def vnesenie_matni(v: tuple) -> str:
@@ -302,7 +303,12 @@ def yakunla(reja: Reja, chiqish: Path, kechagini_qosh: bool = True) -> Natija:
     fayl = chiqish / f"инкасса {reja.sana:%d,%m}.xlsx"
     _yoz(allr, fayl, asosiy_soni=len(asosiy))
     fil = filiallar_soni(asosiy + pastki)
-    return Natija(fayl, fil, fil + len(reja.qoshiladi), sum(r[4] for r in allr), list(reja.ogohlantirish), izoh)
+    doimiy_n = len([r for r in reja.doimiy_qoshilgan if r[1] not in reja.ochiriladi])
+    turlar = (["report"] * len(asosiy) + ["doimiy"] * doimiy_n + ["kechagidan"] * (len(pastki) - doimiy_n)
+              + ["qoshilgan"] * len(reja.qoshiladi))
+    qatorlar = [(str(r[0]), r[1], int(r[4] or 0), t) for r, t in zip(allr, turlar)]
+    return Natija(fayl, fil, fil + len(reja.qoshiladi), sum(r[4] for r in allr), list(reja.ogohlantirish), izoh,
+                  qatorlar)
 
 
 def yig(sorov: Sorov, reports: Path, chiqish: Path) -> Natija:
