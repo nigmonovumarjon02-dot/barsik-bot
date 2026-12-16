@@ -79,6 +79,8 @@ async def sanalarni_korsat(chat_id: int) -> None:
 # ------------------------------------------------------------------ ro'yxatdan o'tish
 @dp.message(CommandStart())
 async def start(m: Message) -> None:
+    if m.chat.type != "private":
+        return
     uid = m.from_user.id
     if not owner_id():
         store.set_meta("owner_id", str(uid))
@@ -200,6 +202,8 @@ def tasdiq_tugmalari(r: Reja) -> InlineKeyboardMarkup:
 
 @dp.message(F.text & ~F.text.startswith("/"))
 async def xabar(m: Message) -> None:
+    if m.chat.type != "private":
+        return
     uid = m.from_user.id
     if royxat_bosqich.get(uid) == "ism":
         return await royxat_ism(m)
@@ -334,7 +338,13 @@ async def on_business(m: Message) -> None:
 
 @dp.message(F.document)
 async def doc(m: Message) -> None:
-    if m.from_user.id == owner_id() and not await save_report(m):
+    u = m.from_user
+    # Guruh: Safia Finance boti guruhga report tashlasa, o'zi saqlaymiz (Bot-to-Bot mode, admin, privacy off)
+    if m.chat.type in ("group", "supergroup"):
+        if u and u.is_bot and (not SAFIA_BOT or (u.username or "").lower() == SAFIA_BOT):
+            await save_report(m)
+        return
+    if u and u.id == owner_id() and not await save_report(m):
         await m.answer("Bu report_DD.MM.YYYY.xlsx fayli emas.")
 
 
