@@ -72,9 +72,9 @@ def oylik(yil: int, oy: int) -> dict:
         for kod in sorted({k for (k, dd) in pul_bor if dd == kecha}):
             if (kod, d) in pul_bor:
                 continue
-            sabab = ("«йук» deb yozilgan" if (kod, d) in ochirilgan
-                     else "summa 0 (kassa yopilmagan)" if (kod, d) in nol_bor
-                     else "reportda yo'q")
+            sabab = ("инкассатор написал «йук»" if (kod, d) in ochirilgan
+                     else "сумма 0 (смена не закрыта)" if (kod, d) in nol_bor
+                     else "нет в отчёте")
             qarzdor.append({"kod": kod, "tochka": nomlar.get(kod, kod), "sana": d.isoformat(),
                             "kun_otdi": (oxirgi - d).days if oxirgi else 0, "sabab": sabab})
 
@@ -122,8 +122,8 @@ def qarzdorlar_matni(yil: int, oy: int, limit: int = 15) -> str:
         return ""
     lines = [f"  • {x['sana'][8:10]}.{x['sana'][5:7]} — {x['tochka']}: {x['sabab']}" for x in q[:limit]]
     if len(q) > limit:
-        lines.append(f"  … yana {len(q) - limit} ta — statistikada")
-    return f"⚠️ Topshirilmaganlar ({len(q)}):\n" + "\n".join(lines)
+        lines.append(f"  … ещё {len(q) - limit} — в статистике")
+    return f"⚠️ Не сдано ({len(q)}):\n" + "\n".join(lines)
 
 
 BELGI = {"ok": "✓", "ertasi": "⏩", "kech": "⏩", "nol": "0", "yoq": "✗", "kutish": "…", "": ""}
@@ -135,8 +135,8 @@ def excel(yil: int, oy: int) -> bytes:
     wb = openpyxl.Workbook()
     acc = '_-* #,##0_-;\\-* #,##0_-;_-* "-"??_-;_-@_-'
     ws = wb.active
-    ws.title = "Kunlar"
-    ws.append(["Sana", "Filiallar", "Hujjatlar", "Jami", "Tasdiqlagan"])
+    ws.title = "По дням"
+    ws.append(["Дата", "Филиалы", "Документы", "Сумма", "Подтвердил"])
     for x in st["kunlar"]:
         ws.append([x["sana"], x["filiallar"], x["hujjatlar"], x["jami"], x["tasdiqlagan"]])
         ws.cell(ws.max_row, 4).number_format = acc
@@ -144,26 +144,26 @@ def excel(yil: int, oy: int) -> bytes:
         c.font = Font(bold=True)
     ws.column_dimensions["E"].width = 22
 
-    q = wb.create_sheet("Topshirilmaganlar")
-    q.append(["Точка", "Qaysi kun topshirilmadi", "Necha kun o'tdi", "Sabab"])
+    q = wb.create_sheet("Не сдано")
+    q.append(["Точка", "За какой день не сдано", "Прошло дней", "Причина"])
     for x in st["qarzdor"]:
         q.append([x["tochka"], f"{x['sana'][8:10]}.{x['sana'][5:7]}.{x['sana'][:4]}", x["kun_otdi"], x["sabab"]])
     q.column_dimensions["A"].width = 30
     q.column_dimensions["D"].width = 40
 
     if st["takror"]:
-        t = wb.create_sheet("Ikki marta kirgan")
-        t.append(["Точка", "Qaysi kunning puli", "Qaysi fayllarda", "Summa"])
+        t = wb.create_sheet("Дубли")
+        t.append(["Точка", "За какой день", "В каких файлах", "Сумма"])
         for x in st["takror"]:
             t.append([x["tochka"], x["sana"], ", ".join(x["fayllar"]), x["summa"]])
             t.cell(t.max_row, 4).number_format = acc
         t.column_dimensions["A"].width = 30
         t.column_dimensions["C"].width = 26
 
-    h = wb.create_sheet("Harakatlar")
-    h.append(["Fayl kuni", "Qaysi kunning puli", "Точка", "Nima", "Summa"])
-    nom = {"ochirildi": "O'chirildi (йук)", "qoshilgan": "Qo'shildi (кушилади)", "kechagidan": "Kechagidan 0 bilan",
-           "vnesenie": "Внесение minus"}
+    h = wb.create_sheet("Добавлено и убрано")
+    h.append(["Файл за", "За какой день", "Точка", "Что", "Сумма"])
+    nom = {"ochirildi": "Убран (йук)", "qoshilgan": "Добавлен (кушилади)", "kechagidan": "Со вчера с 0",
+           "vnesenie": "Внесение (минус)"}
     for x in st["harakatlar"]:
         h.append([x["kun"], x["sana"], x["tochka"], nom.get(x["turi"], x["turi"]), x["summa"]])
         h.cell(h.max_row, 5).number_format = acc

@@ -1,9 +1,9 @@
 <!DOCTYPE html>
-<html lang="uz">
+<html lang="ru">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>Inkassa statistika</title>
+<title>Статистика инкассации</title>
 <script src="https://telegram.org/js/telegram-web-app.js"></script>
 <style>
   :root{
@@ -62,20 +62,20 @@
 <body>
 <div class="wrap">
   <div class="top">
-    <h1>📊 Inkassa statistika</h1>
-    <div class="mon"><button id="prev" aria-label="Oldingi oy">‹</button><span id="oy">—</span><button id="next" aria-label="Keyingi oy">›</button></div>
+    <h1>📊 Статистика инкассации</h1>
+    <div class="mon"><button id="prev" aria-label="Предыдущий месяц">‹</button><span id="oy">—</span><button id="next" aria-label="Следующий месяц">›</button></div>
   </div>
   <div class="tabs" id="tabs">
-    <button data-t="umumiy" class="on">Umumiy</button>
-    <button data-t="qarzdor">Topshirilmaganlar</button>
-    <button data-t="harakat">Qo'shilgan / ayirilgan</button>
+    <button data-t="umumiy" class="on">Общее</button>
+    <button data-t="qarzdor">Не сдано</button>
+    <button data-t="harakat">Добавлено / убрано</button>
   </div>
-  <div id="view"><div class="empty">Yuklanmoqda…</div></div>
+  <div id="view"><div class="empty">Загрузка…</div></div>
 </div>
 <script>
 const tg = window.Telegram && Telegram.WebApp; if (tg) { tg.ready(); tg.expand(); }
 const INIT = tg ? tg.initData : "";
-const OYLAR = ["Yanvar","Fevral","Mart","Aprel","May","Iyun","Iyul","Avgust","Sentabr","Oktabr","Noyabr","Dekabr"];
+const OYLAR = ["Январь","Февраль","Март","Апрель","Май","Июнь","Июль","Август","Сентябрь","Октябрь","Ноябрь","Декабрь"];
 const fmt = n => (Number(n)||0).toLocaleString("ru-RU").replace(/ /g," ");
 const dm = s => s.slice(8,10)+"."+s.slice(5,7);
 const esc = s => String(s).replace(/[&<>"]/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
@@ -85,17 +85,17 @@ const NOM = {ok:"O'z kuni", ertasi:"Ertasi kuni (normal)", kech:"2+ kun kech", n
 
 async function load(){
   document.getElementById("oy").textContent = OYLAR[M-1]+" "+Y;
-  const v = document.getElementById("view"); v.innerHTML = '<div class="empty">Yuklanmoqda…</div>';
+  const v = document.getElementById("view"); v.innerHTML = '<div class="empty">Загрузка…</div>';
   try{
     const r = await fetch(`api/stats?oy=${Y}-${String(M).padStart(2,"0")}`, {headers:{"X-Init-Data":INIT}});
-    if(!r.ok) throw new Error(r.status==403?"Ruxsat yo'q":r.status==401?"Botdagi «Ochish» tugmasi orqali oching":"Xato "+r.status);
+    if(!r.ok) throw new Error(r.status==403?"Нет доступа":r.status==401?"Откройте через кнопку «Статистика» в боте":"Ошибка "+r.status);
     D = await r.json(); render();
   }catch(e){ v.innerHTML = `<div class="empty">${esc(e.message)}</div>`; }
 }
 
 function render(){
   const v = document.getElementById("view");
-  if(!D.tasdiqlangan.length){ v.innerHTML = '<div class="empty">Bu oyda hali tasdiqlangan inkassatsiya yo\'q.</div>'; return; }
+  if(!D.tasdiqlangan.length){ v.innerHTML = '<div class="empty">В этом месяце ещё нет подтверждённых инкассаций.</div>'; return; }
   ({umumiy, qarzdor, harakat})[TAB](v);
 }
 
@@ -104,19 +104,19 @@ function umumiy(v){
   const hujjat = D.kunlar.reduce((a,k)=>a+k.hujjatlar,0);
   v.innerHTML = `
   <div class="cards">
-    <div class="card"><div class="k">Oy bo'yicha jami</div><div class="v">${fmt(D.jami)}</div>
-      <div class="s">${fark===null?"oldingi oy ma'lumoti yo'q":(fark>=0?"▲ ":"▼ ")+Math.abs(fark)+"% oldingi oyga nisbatan"}</div></div>
-    <div class="card"><div class="k">Tasdiqlangan kunlar</div><div class="v">${D.tasdiqlangan.length}</div><div class="s">${hujjat} ta hujjat</div></div>
-    <div class="card"><div class="k">Topshirilmaganlar</div><div class="v" style="color:${D.qarzdor.length?"var(--bad)":"var(--ok)"}">${D.qarzdor.length?"✗ "+D.qarzdor.length:"✓ 0"}</div><div class="s">hali topshirilmagan</div></div>
-    <div class="card"><div class="k">Filiallar</div><div class="v">${D.filiallar.length}</div><div class="s">oy davomida</div></div>
+    <div class="card"><div class="k">Итого за месяц</div><div class="v">${fmt(D.jami)}</div>
+      <div class="s">${fark===null?"нет данных за прошлый месяц":(fark>=0?"▲ ":"▼ ")+Math.abs(fark)+"% к прошлому месяцу"}</div></div>
+    <div class="card"><div class="k">Подтверждённых дней</div><div class="v">${D.tasdiqlangan.length}</div><div class="s">${hujjat} документов</div></div>
+    <div class="card"><div class="k">Не сдано</div><div class="v" style="color:${D.qarzdor.length?"var(--bad)":"var(--ok)"}">${D.qarzdor.length?"✗ "+D.qarzdor.length:"✓ 0"}</div><div class="s">ещё не сдали</div></div>
+    <div class="card"><div class="k">Филиалы</div><div class="v">${D.filiallar.length}</div><div class="s">за месяц</div></div>
   </div>
-  <div class="box"><h2>Kunlik summa</h2><div class="chart" id="ch"><div class="tip" id="tip"></div></div></div>
-  <div class="box"><h2>Kunlar</h2><table><thead><tr><th>Sana</th><th class="num">Hujjat</th><th class="num">Jami</th><th>Tasdiqladi</th><th></th></tr></thead><tbody>
+  <div class="box"><h2>Сумма по дням</h2><div class="chart" id="ch"><div class="tip" id="tip"></div></div></div>
+  <div class="box"><h2>По дням</h2><table><thead><tr><th>Дата</th><th class="num">Док.</th><th class="num">Сумма</th><th>Подтвердил</th><th></th></tr></thead><tbody>
   ${D.kunlar.slice().reverse().map(k=>`<tr><td>${dm(k.sana)}</td><td class="num">${k.hujjatlar}</td><td class="num">${fmt(k.jami)}</td><td class="muted">${esc(k.tasdiqlagan)}</td>
-    <td><a href="#" data-f="${k.sana}">📎 fayl</a></td></tr>`).join("")}</tbody></table></div>
-  <div class="box"><h2>Excel</h2><p class="muted" style="margin:0 0 8px">Kunlar, topshirilmaganlar va qo'shilgan/ayirilganlar — bitta faylda.</p>
-    <button class="btn" id="xl">⬇️ ${OYLAR[M-1]} hisobotini yuklab olish</button></div>`;
-  chart(); document.getElementById("xl").onclick = () => yukla(`api/excel?oy=${Y}-${String(M).padStart(2,"0")}`, `inkassa ${OYLAR[M-1]} ${Y}.xlsx`);
+    <td><a href="#" data-f="${k.sana}">📎 файл</a></td></tr>`).join("")}</tbody></table></div>
+  <div class="box"><h2>Excel</h2><p class="muted" style="margin:0 0 8px">По дням, не сдано, добавлено/убрано — в одном файле.</p>
+    <button class="btn" id="xl">⬇️ Скачать отчёт за ${OYLAR[M-1].toLowerCase()}</button></div>`;
+  chart(); document.getElementById("xl").onclick = () => yukla(`api/excel?oy=${Y}-${String(M).padStart(2,"0")}`, `инкассация ${OYLAR[M-1]} ${Y}.xlsx`);
   v.querySelectorAll("[data-f]").forEach(a=>a.onclick=e=>{e.preventDefault(); yukla(`api/fayl?kun=${a.dataset.f}`, `инкасса ${dm(a.dataset.f).replace(".",",")}.xlsx`);});
 }
 
@@ -129,11 +129,11 @@ function chart(){
       <rect class="hit" data-i="${i}" x="${P.l+i*bw}" y="${P.t}" width="${bw}" height="${H-P.t}" fill="transparent"/>`;}).join("");
   const step = Math.ceil(data.length/10);
   const lab = data.map((d,i)=> i%step? "" : `<text x="${P.l+i*bw+bw/2}" y="${H-6}" font-size="10" text-anchor="middle" fill="var(--mut)">${d.sana.slice(8,10)}</text>`).join("");
-  el.insertAdjacentHTML("beforeend", `<svg viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" role="img" aria-label="Kunlik summa">
+  el.insertAdjacentHTML("beforeend", `<svg viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" role="img" aria-label="Сумма по дням">
     <line x1="0" x2="${W}" y1="${H-P.b}" y2="${H-P.b}" stroke="var(--line)"/>${bars}${lab}</svg>`);
   el.querySelectorAll(".hit").forEach(r=>{
     const show = e => { const d = data[r.dataset.i], b = el.getBoundingClientRect();
-      tip.textContent = `${dm(d.sana)}: ${fmt(d.summa)} so'm`; tip.style.display="block";
+      tip.textContent = `${dm(d.sana)}: ${fmt(d.summa)} сум`; tip.style.display="block";
       tip.style.left = (e.clientX-b.left)+"px"; tip.style.top = (e.clientY-b.top)+"px"; };
     r.addEventListener("mousemove", show); r.addEventListener("touchstart", e=>show(e.touches[0]), {passive:true});
     r.addEventListener("mouseleave", ()=>tip.style.display="none");
@@ -141,27 +141,27 @@ function chart(){
 }
 
 function qarzdor(v){
-  v.innerHTML = `<div class="box"><h2>Topshirilmaganlar</h2>
-  <p class="muted" style="margin:0 0 8px">Kecha topshirgan, lekin shu kunning puli hali hech qaysi faylga kirmagan. Keyin (ertasi kuni yoki boshqa kuni) qo'shilsa — ro'yxatdan o'zi chiqib ketadi.</p>
-  ${D.qarzdor.length?`<table><thead><tr><th>Filial</th><th>Topshirilmagan kun</th><th>Sabab</th></tr></thead><tbody>
-  ${D.qarzdor.map(x=>`<tr><td>${esc(x.tochka)}</td><td><b>${dm(x.sana)}</b>${x.kun_otdi?`<div class="muted" style="font-size:11px">${x.kun_otdi} kun o'tdi</div>`:""}</td><td class="muted">${esc(x.sabab)}</td></tr>`).join("")}
-  </tbody></table>`:'<div class="empty">✓ Hammasi topshirilgan</div>'}</div>
-  ${D.takror.length?`<div class="box"><h2>Ikki marta kirgan</h2>
-  <p class="muted" style="margin:0 0 8px">Bir kunning puli ikki xil faylda kelgan — tekshirib ko'ring.</p>
-  <table><thead><tr><th>Filial</th><th>Kun puli</th><th>Fayllar</th><th class="num">Summa</th></tr></thead><tbody>
+  v.innerHTML = `<div class="box"><h2>Не сдано</h2>
+  <p class="muted" style="margin:0 0 8px">Вчера сдавали, а за этот день деньги ещё не попали ни в один файл. Как только добавят (на следующий день или позже) — исчезнет из списка.</p>
+  ${D.qarzdor.length?`<table><thead><tr><th>Филиал</th><th>Не сдано за</th><th>Причина</th></tr></thead><tbody>
+  ${D.qarzdor.map(x=>`<tr><td>${esc(x.tochka)}</td><td><b>${dm(x.sana)}</b>${x.kun_otdi?`<div class="muted" style="font-size:11px">прошло дней: ${x.kun_otdi}</div>`:""}</td><td class="muted">${esc(x.sabab)}</td></tr>`).join("")}
+  </tbody></table>`:'<div class="empty">✓ Всё сдано</div>'}</div>
+  ${D.takror.length?`<div class="box"><h2>Дубли</h2>
+  <p class="muted" style="margin:0 0 8px">Деньги за один день попали в два файла — проверьте.</p>
+  <table><thead><tr><th>Филиал</th><th>За день</th><th>Файлы</th><th class="num">Сумма</th></tr></thead><tbody>
   ${D.takror.map(x=>`<tr><td>${esc(x.tochka)}</td><td>${dm(x.sana)}</td><td>${x.fayllar.map(dm).join(", ")}</td><td class="num">${fmt(x.summa)}</td></tr>`).join("")}
   </tbody></table></div>`:""}`;
 }
 
 function harakat(v){
-  const T = {ochirildi:["O'chirildi (йук)","yoq"], qoshilgan:["Qo'shildi (кушилади)","ertasi"], kechagidan:["Kechagidan 0 bilan","nol"], vnesenie:["Внесение minus","kech"]};
+  const T = {ochirildi:["Убран (йук)","yoq"], qoshilgan:["Добавлен (кушилади)","ertasi"], kechagidan:["Со вчера с 0","nol"], vnesenie:["Внесение (минус)","kech"]};
   const sanoq = Object.fromEntries(Object.keys(T).map(k=>[k,D.harakatlar.filter(h=>h.turi==k).length]));
   v.innerHTML = `<div class="cards">${Object.keys(T).map(k=>`<div class="card"><div class="k">${T[k][0]}</div><div class="v">${sanoq[k]}</div></div>`).join("")}</div>
-  <div class="box"><h2>Har kungi qo'shilgan va ayirilganlar</h2>
-  ${D.harakatlar.length?`<table><thead><tr><th>Fayl</th><th>Filial</th><th>Nima</th><th class="num">Summa</th></tr></thead><tbody>
-  ${D.harakatlar.map(h=>`<tr><td>${dm(h.kun)}${h.sana!==h.kun?`<div class="muted" style="font-size:11px">${dm(h.sana)} puli</div>`:""}</td><td>${esc(h.tochka)}</td>
+  <div class="box"><h2>Что добавлено и убрано по дням</h2>
+  ${D.harakatlar.length?`<table><thead><tr><th>Файл</th><th>Филиал</th><th>Что</th><th class="num">Сумма</th></tr></thead><tbody>
+  ${D.harakatlar.map(h=>`<tr><td>${dm(h.kun)}${h.sana!==h.kun?`<div class="muted" style="font-size:11px">за ${dm(h.sana)}</div>`:""}</td><td>${esc(h.tochka)}</td>
     <td><span class="tag ${T[h.turi]?.[1]||""}">${T[h.turi]?.[0]||h.turi}</span></td><td class="num">${h.turi==="vnesenie"?"−":""}${fmt(h.summa)}</td></tr>`).join("")}
-  </tbody></table>`:'<div class="empty">Hali yo\'q</div>'}</div>`;
+  </tbody></table>`:'<div class="empty">Пока нет</div>'}</div>`;
 }
 
 function yukla(url, nom){

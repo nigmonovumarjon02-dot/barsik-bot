@@ -293,8 +293,14 @@ async def _tahlil(uid: int, chat_id: int, kut: float = 3.0) -> None:
         s["natija"] = n
     finally:
         shutil.rmtree(out, ignore_errors=True)
-    await bot.send_document(chat_id, BufferedInputFile(s["fayl"][1], filename=s["fayl"][0]),
-                            caption="📎 Faylni ochib ko'rib chiqing 👇")
+    if s.get("doc_msg"):  # eski ko'rib chiqish faylini o'chiramiz
+        try:
+            await bot.delete_message(chat_id, s["doc_msg"])
+        except Exception:
+            pass
+    dm = await bot.send_document(chat_id, BufferedInputFile(s["fayl"][1], filename=s["fayl"][0]),
+                                 caption="📎 Faylni ochib ko'rib chiqing 👇")
+    s["doc_msg"] = getattr(dm, "message_id", None)
     msg = await bot.send_message(chat_id, tasdiq_matni(reja, sorov), reply_markup=tasdiq_tugmalari(reja, sorov),
                                  parse_mode="HTML")
     s["msg"] = msg.message_id
@@ -327,8 +333,14 @@ async def tasdiq(c: CallbackQuery) -> None:
         store.save_kun(s["reja"], n, c.from_user.full_name)
     except Exception:
         log.exception("Statistikaga saqlab bo'lmadi")
-    await c.message.answer(f"✅ Tasdiqlandi. {nom} — {n.hujjatlar} ta hujjat, {fmt(n.summa)} so'm. Rahmat!",
-                           reply_markup=asosiy_klaviatura())
+    if s.get("doc_msg"):
+        try:
+            await bot.delete_message(c.message.chat.id, s["doc_msg"])
+        except Exception:
+            pass
+    await bot.send_document(c.message.chat.id, BufferedInputFile(data, filename=nom),
+                            caption=f"✅ Tasdiqlangan fayl\n{nom} — {n.hujjatlar} ta hujjat, {fmt(n.summa)} so'm. Rahmat!",
+                            reply_markup=asosiy_klaviatura())
     if owner_id() and c.from_user.id != owner_id():
         izoh = "\n".join(n.izoh + [f"⚠️ {o}" for o in n.ogohlantirish])
         await bot.send_document(
@@ -342,7 +354,7 @@ async def tasdiq(c: CallbackQuery) -> None:
         d = s["sana"]
         matn = qarzdorlar_matni(d.year, d.month)
         if matn:
-            await to_owner(matn + "\n\n📊 Batafsil — «Statistika» tugmasi.")
+            await to_owner(matn + "\n\n📊 Подробно — кнопка «Статистика».")
     except Exception:
         log.exception("Qarzdorlar xabari")
 
@@ -428,7 +440,7 @@ class _BytesFayl:
 async def menyu_tugmasi(base_url: str) -> None:
     from aiogram.types import MenuButtonWebApp, WebAppInfo
     await bot.set_chat_menu_button(menu_button=MenuButtonWebApp(
-        text="📊 Statistika", web_app=WebAppInfo(url=f"{base_url}/inkassa/app/")))
+        text="📊 Статистика", web_app=WebAppInfo(url=f"{base_url}/inkassa/app/")))
 
 
 # ------------------------------------------------------------------ server bilan ulash

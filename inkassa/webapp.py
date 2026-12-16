@@ -61,7 +61,7 @@ def api_stats(oy: str = Query(...), x_init_data: str | None = Header(default=Non
 def api_excel(oy: str = Query(...), init: str = Query("")):
     _tekshir(init)
     y, m = _oy(oy)
-    return _fayl(stats.excel(y, m), f"inkassa {y}-{m:02d}.xlsx")
+    return _fayl(stats.excel(y, m), f"инкассация {y}-{m:02d}.xlsx")
 
 
 @router.get("/inkassa/app/api/fayl")
