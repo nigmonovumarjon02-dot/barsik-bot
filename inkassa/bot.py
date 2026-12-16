@@ -66,6 +66,13 @@ def royxat(sarlavha: str, items: list[str]) -> str:
     return f"{sarlavha} ({len(items)}):\n" + "\n".join(f"  • {i}" for i in items) if items else ""
 
 
+OLISH = "💰 Inkassatsiya olish"
+
+
+def asosiy_klaviatura() -> ReplyKeyboardMarkup:
+    return ReplyKeyboardMarkup(keyboard=[[KeyboardButton(text=OLISH)]], resize_keyboard=True, is_persistent=True)
+
+
 async def sanalarni_korsat(chat_id: int) -> None:
     sanalar = store.report_dates(SANALAR_SONI)
     if not sanalar:
@@ -89,6 +96,7 @@ async def start(m: Message) -> None:
     if ruxsat(uid):
         royxat_bosqich.pop(uid, None)
         sessiya.pop(uid, None)
+        await m.answer("Inkassatsiya olish uchun pastdagi tugmani bosing 👇", reply_markup=asosiy_klaviatura())
         await sanalarni_korsat(m.chat.id)
         return
     u = store.get_user(uid)
@@ -225,6 +233,12 @@ async def xabar(m: Message) -> None:
     if not ruxsat(uid):
         await m.answer("Botdan foydalanish uchun /start bosib ro'yxatdan o'ting.")
         return
+    if m.text.strip() == OLISH:
+        old_s = sessiya.pop(uid, None)
+        if old_s and old_s.get("task"):
+            old_s["task"].cancel()
+        await sanalarni_korsat(m.chat.id)
+        return
     s = sessiya.get(uid)
     if not s:
         await sanalarni_korsat(m.chat.id)
@@ -313,7 +327,8 @@ async def tasdiq(c: CallbackQuery) -> None:
         store.save_kun(s["reja"], n, c.from_user.full_name)
     except Exception:
         log.exception("Statistikaga saqlab bo'lmadi")
-    await c.message.answer(f"✅ Tasdiqlandi. {nom} — {n.hujjatlar} ta hujjat, {fmt(n.summa)} so'm. Rahmat!")
+    await c.message.answer(f"✅ Tasdiqlandi. {nom} — {n.hujjatlar} ta hujjat, {fmt(n.summa)} so'm. Rahmat!",
+                           reply_markup=asosiy_klaviatura())
     if owner_id() and c.from_user.id != owner_id():
         izoh = "\n".join(n.izoh + [f"⚠️ {o}" for o in n.ogohlantirish])
         await bot.send_document(
