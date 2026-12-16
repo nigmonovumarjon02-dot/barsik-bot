@@ -143,8 +143,8 @@ function chart(){
 function qarzdor(v){
   v.innerHTML = `<div class="box"><h2>Не сдано</h2>
   <p class="muted" style="margin:0 0 8px">Вчера сдавали, а за этот день деньги ещё не попали ни в один файл. Как только добавят (на следующий день или позже) — исчезнет из списка.</p>
-  ${D.qarzdor.length?`<table><thead><tr><th>Филиал</th><th>Не сдано за</th><th>Причина</th></tr></thead><tbody>
-  ${D.qarzdor.map(x=>`<tr><td>${esc(x.tochka)}</td><td><b>${dm(x.sana)}</b>${x.kun_otdi?`<div class="muted" style="font-size:11px">прошло дней: ${x.kun_otdi}</div>`:""}</td><td class="muted">${esc(x.sabab)}</td></tr>`).join("")}
+  ${D.qarzdor.length?`<table><thead><tr><th>Филиал</th><th>Не сдано за</th><th>Причина</th><th>Статус</th></tr></thead><tbody>
+  ${D.qarzdor.map(x=>`<tr><td>${esc(x.tochka)}</td><td><b>${dm(x.sana)}</b>${x.kun_otdi?`<div class="muted" style="font-size:11px">прошло дней: ${x.kun_otdi}</div>`:""}</td><td class="muted">${esc(x.sabab)}</td><td><span class="tag yoq">Не сдано</span></td></tr>`).join("")}
   </tbody></table>`:'<div class="empty">✓ Всё сдано</div>'}</div>
 `;
 }

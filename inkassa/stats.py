@@ -145,9 +145,10 @@ def excel(yil: int, oy: int) -> bytes:
     ws.column_dimensions["E"].width = 22
 
     q = wb.create_sheet("Не сдано")
-    q.append(["Точка", "За какой день не сдано", "Прошло дней", "Причина"])
+    q.append(["Точка", "За какой день не сдано", "Прошло дней", "Причина", "Статус"])
     for x in st["qarzdor"]:
-        q.append([x["tochka"], f"{x['sana'][8:10]}.{x['sana'][5:7]}.{x['sana'][:4]}", x["kun_otdi"], x["sabab"]])
+        q.append([x["tochka"], f"{x['sana'][8:10]}.{x['sana'][5:7]}.{x['sana'][:4]}", x["kun_otdi"], x["sabab"],
+                  "Не сдано"])
     q.column_dimensions["A"].width = 30
     q.column_dimensions["D"].width = 40
 
