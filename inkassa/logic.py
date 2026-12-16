@@ -143,6 +143,7 @@ class Reja:
     ogohlantirish: list[str]
     firma: str = ""
     schet: str = ""
+    doimiy_qoshilgan: list[list] = field(default_factory=list)   # reportda yo'q, biz 0 bilan qo'shganlar
 
     def natija_soni(self, kechagini_qosh: bool = True) -> tuple[int, int, int]:
         """(filiallar, hujjatlar, summa) — tasdiqlansa nima chiqadi."""
@@ -188,9 +189,9 @@ def tayyorla(sorov: Sorov, reports: Path) -> Reja:
     ogoh: list[str] = []
 
     rows = [r for r in bugun if code(r[1]) not in DOIMIY_OLIB_TASHLASH]
-    for k, nom in DOIMIY_QOSHISH.items():
-        if not any(code(r[1]) == k for r in rows):
-            rows.append([sana_s, nom, firma, schet, 0])
+    doimiy = [[sana_s, nom, firma, schet, 0] for k, nom in DOIMIY_QOSHISH.items()
+              if not any(code(r[1]) == k for r in rows)]
+    rows += doimiy
 
     kechagi = d - timedelta(days=1)
     kp = report_path(reports, kechagi)
@@ -231,24 +232,29 @@ def tayyorla(sorov: Sorov, reports: Path) -> Reja:
                 ogoh.append(f"{t}: {qd:%d.%m} reportida summasi 0.")
         qosh.append([f"{qd:%d.%m.%Y}", t, firma, schet, summa])
 
-    return Reja(d, rows, filiallar_soni(rows), kechagi, kechagidan, ochir, qosh, ogoh, firma, schet)
+    return Reja(d, rows, filiallar_soni(rows), kechagi, kechagidan, ochir, qosh, ogoh, firma, schet, doimiy)
 
 
 def yakunla(reja: Reja, chiqish: Path, kechagini_qosh: bool = True) -> Natija:
+    """Avval reportdagi filiallar A->Я saralanadi; biz qo'shganlar aralashmaydi, pastda turadi:
+    doimiy (Сити Молл экс) -> kechagidan 0 bilan -> boshqa kunlardan qo'shilganlar."""
     sana_s = f"{reja.sana:%d.%m.%Y}"
-    rows = [list(r) for r in reja.rows]
+    doimiy = {r[1] for r in reja.doimiy_qoshilgan}
+    asosiy = [list(r) for r in reja.rows if r[1] not in doimiy and r[1] not in reja.ochiriladi]
+    asosiy.sort(key=lambda r: r[1].lower())
+    pastki = [list(r) for r in reja.doimiy_qoshilgan if r[1] not in reja.ochiriladi]
     izoh = []
     if kechagini_qosh:
         for t in reja.kechagidan:
-            rows.append([sana_s, t, reja.firma, reja.schet, 0])
-            izoh.append(f"Kechagidan 0 bilan qo'shildi: {t}")
-    rows = [r for r in rows if r[1] not in reja.ochiriladi]
+            if t not in reja.ochiriladi:
+                pastki.append([sana_s, t, reja.firma, reja.schet, 0])
+                izoh.append(f"Kechagidan 0 bilan qo'shildi: {t}")
     izoh += [f"O'chirildi: {t}" for t in reja.ochiriladi]
     izoh += [f"Qo'shildi: {r[0][:5]} {r[1]} — {r[4]:,}".replace(",", " ") for r in reja.qoshiladi]
-    allr = sorted(rows + reja.qoshiladi, key=lambda r: r[1].lower())
+    allr = asosiy + pastki + [list(r) for r in reja.qoshiladi]
     fayl = chiqish / f"инкасса {reja.sana:%d,%m}.xlsx"
-    _yoz(allr, fayl)
-    fil = filiallar_soni(rows)
+    _yoz(allr, fayl, asosiy_soni=len(asosiy))
+    fil = filiallar_soni(asosiy + pastki)
     return Natija(fayl, fil, fil + len(reja.qoshiladi), sum(r[4] for r in allr), list(reja.ogohlantirish), izoh)
 
 
@@ -264,7 +270,7 @@ def yig(sorov: Sorov, reports: Path, chiqish: Path) -> Natija:
     return n
 
 
-def _yoz(rows: list[list], fayl: Path) -> None:
+def _yoz(rows: list[list], fayl: Path, asosiy_soni: int | None = None) -> None:
     wb = openpyxl.Workbook()
     ws = wb.active
     ws.title = "Отчет"
@@ -286,7 +292,7 @@ def _yoz(rows: list[list], fayl: Path) -> None:
         c.number_format = "@"
     ws.auto_filter.ref = f"A1:E{last}"
     ws.conditional_formatting.add(
-        f"B2:B{last}",
+        f"B2:B{(asosiy_soni if asosiy_soni is not None else len(rows)) + 1}",
         Rule(type="duplicateValues", dxf=DifferentialStyle(
             font=Font(color="9C0006"), fill=PatternFill(bgColor="FFC7CE", fill_type="solid"))))
     ws.cell(row=last + 2, column=4, value="Итого").font = Font(bold=True)
