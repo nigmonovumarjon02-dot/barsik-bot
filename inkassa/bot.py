@@ -7,6 +7,7 @@ Reportlar: Safia Finance'dan Telegram Business orqali yoki egasi forward qilsa.
 """
 from __future__ import annotations
 
+import asyncio
 import io
 import logging
 import os
@@ -149,7 +150,7 @@ async def sana_tanlandi(c: CallbackQuery) -> None:
     if not ruxsat(c.from_user.id):
         return await c.answer()
     d = datetime.strptime(c.data[5:], "%Y-%m-%d").date()
-    sessiya[c.from_user.id] = {"sana": d, "reja": None, "kutish": True}
+    sessiya[c.from_user.id] = {"sana": d, "reja": None, "kutish": True, "matn": [], "task": None, "msg": None}
     await c.message.edit_text(f"📅 {d:%d.%m.%Y} tanlandi.")
     await c.message.answer(
         "Menga yuboring: qaysi filiallar <b>йук</b> va qaysilari <b>кушилади</b>.\n"
@@ -157,8 +158,13 @@ async def sana_tanlandi(c: CallbackQuery) -> None:
     await c.answer()
 
 
-def tasdiq_matni(r: Reja) -> str:
+def tasdiq_matni(r: Reja, sorov: Sorov | None = None) -> str:
     fil, huj, summa = r.natija_soni(kechagini_qosh=True)
+    ogoh = list(r.ogohlantirish)
+    if sorov and sorov.spisok and r.filiallar + len(r.kechagidan) != sorov.spisok:
+        ogoh.append(f"Inkassator spisokda {sorov.spisok} ta dedi, menda {r.filiallar + len(r.kechagidan)} ta chiqdi.")
+    if sorov and sorov.itogo and huj != sorov.itogo:
+        ogoh.append(f"Inkassator итого {sorov.itogo} ta dedi, menda {huj} ta chiqdi.")
     parts = [
         f"🔎 {r.sana:%d.%m.%Y} — kechagi ({r.kechagi:%d.%m}) bilan solishtirdim.",
         royxat("➕ Kechagida bor, bugun yo'q — 0 bilan qo'shiladi", r.kechagidan),
@@ -166,8 +172,10 @@ def tasdiq_matni(r: Reja) -> str:
         royxat("📥 Qo'shiladi", [f"{q[0][:5]} {q[1]} — {fmt(q[4])}" for q in r.qoshiladi]),
         f"Natija: {fil} ta filial + {len(r.qoshiladi)} = {huj} ta hujjat\nJami: {fmt(summa)} so'm",
     ]
-    if r.ogohlantirish:
-        parts.append("⚠️ " + "\n⚠️ ".join(r.ogohlantirish))
+    if ogoh:
+        parts.append("⚠️ " + "\n⚠️ ".join(ogoh))
+    elif sorov and sorov.itogo:
+        parts.append(f"✅ Inkassator aytgan итого ({sorov.itogo}) bilan mos.")
     parts.append("Shular to'g'rimi?")
     return "\n\n".join(p for p in parts if p)
 
@@ -192,33 +200,61 @@ async def xabar(m: Message) -> None:
         await m.answer("Botdan foydalanish uchun /start bosib ro'yxatdan o'ting.")
         return
     s = sessiya.get(uid)
-    if not s or not s.get("kutish"):
+    if not s:
         await sanalarni_korsat(m.chat.id)
         return
-    sorov = Sorov(sana=s["sana"])
-    if not re.fullmatch(r"\s*(йук|йўқ|yo'?q|нет)\s*", m.text.lower()):
-        parse_xabar(m.text, sorov)
-        if not sorov.yoq and not sorov.qoshish:
-            await m.answer("Tushunmadim 🤔 Har bir qatorda «... йук» yoki «DD.MM.YY ... кушилади» bo'lsin.")
-            return
+    # Inkassator odatda bir nechta xabar yozadi (yoki forward qilinadi) — hammasini yig'ib, 3 soniya jim
+    # turgach birga o'qiymiz. Tasdiqdan oldin yana xabar kelsa, u ham qo'shiladi va hisob yangilanadi.
+    s["matn"].append(m.text)
+    if s.get("task"):
+        s["task"].cancel()
+    s["task"] = asyncio.create_task(_tahlil(uid, m.chat.id))
+
+
+async def _tahlil(uid: int, chat_id: int, kut: float = 3.0) -> None:
+    try:
+        await asyncio.sleep(kut)
+    except asyncio.CancelledError:
+        return
+    s = sessiya.get(uid)
+    if not s:
+        return
+    s["task"] = None
+    sorov = Sorov()
+    for t in s["matn"]:
+        parse_xabar(t, sorov)
+    yozilgan_sana, sorov.sana = sorov.sana, s["sana"]
+    hech_narsa = any(re.fullmatch(r"\s*(йук|йўқ|yo'?q|нет)\s*", t.lower()) for t in s["matn"])
+    if not sorov.yoq and not sorov.qoshish and not hech_narsa:
+        await bot.send_message(chat_id, "Tushunmadim 🤔 Har bir qatorda «... йук» yoki «DD.MM.YY ... кушилади» bo'lsin.")
+        s["matn"] = []
+        return
     papka = store.dump_reports(s["sana"])
     try:
         reja = tayyorla(sorov, papka)
     except Xato as e:
-        await m.answer(f"⏳ {e}")
+        await bot.send_message(chat_id, f"⏳ {e}")
         return
     finally:
         shutil.rmtree(papka, ignore_errors=True)
-    s["reja"], s["kutish"] = reja, False
-    await m.answer(f"📊 {reja.sana:%d.%m.%Y} kuni reportda {reja.filiallar} ta filial bor.")
-    await m.answer(tasdiq_matni(reja), reply_markup=tasdiq_tugmalari(reja))
+    if yozilgan_sana and yozilgan_sana != s["sana"]:
+        reja.ogohlantirish.insert(0, f"Xabarda sana {yozilgan_sana:%d.%m.%Y}, lekin {s['sana']:%d.%m.%Y} tanlangan.")
+    if s.get("msg"):  # eski tasdiq tugmalarini o'chiramiz
+        try:
+            await bot.edit_message_reply_markup(chat_id=chat_id, message_id=s["msg"], reply_markup=None)
+        except Exception:
+            pass
+    s["reja"] = reja
+    await bot.send_message(chat_id, f"📊 {reja.sana:%d.%m.%Y} kuni reportda {reja.filiallar} ta filial bor.")
+    msg = await bot.send_message(chat_id, tasdiq_matni(reja, sorov), reply_markup=tasdiq_tugmalari(reja))
+    s["msg"] = msg.message_id
 
 
 @dp.callback_query(F.data == "qayta")
 async def qayta(c: CallbackQuery) -> None:
     s = sessiya.get(c.from_user.id)
     if s:
-        s["kutish"], s["reja"] = True, None
+        s["kutish"], s["reja"], s["matn"], s["msg"] = True, None, [], None
     await c.message.edit_reply_markup(reply_markup=None)
     await c.message.answer("Mayli, qaytadan yozing: qaysilari йук, qaysilari кушилади.")
     await c.answer()
