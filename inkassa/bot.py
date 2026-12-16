@@ -177,7 +177,7 @@ def tasdiq_matni(r: Reja, sorov: Sorov | None = None) -> str:
     if sorov and sorov.itogo and huj != sorov.itogo:
         ogoh.append(f"Siz итого {sorov.itogo} ta dedingiz, menda {huj} ta chiqdi.")
     parts = [
-        "Siz yuborganingiz bo'yicha:",
+        "Siz yuborganingiz bo'yicha:\n" + filial_matni(r),
         royxat("➖ O'chirildi", r.ochiriladi),
         royxat("📥 Qo'shildi", [f"{q[0][:5]} {q[1]} — {fmt(q[4])}" for q in r.qoshiladi]),
         f"Umumiy: {fil} ta filial + {len(r.qoshiladi)} ta qo'shilgan = <b>{huj} ta hujjat</b>\n"
@@ -254,7 +254,6 @@ async def _tahlil(uid: int, chat_id: int, kut: float = 3.0) -> None:
         except Exception:
             pass
     s["reja"] = reja
-    await bot.send_message(chat_id, filial_matni(reja))
     # Ko'rib chiqish uchun tayyor fayl
     out = Path(tempfile.mkdtemp(prefix="inkassa_out_"))
     try:
