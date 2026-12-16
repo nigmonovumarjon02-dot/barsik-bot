@@ -152,18 +152,16 @@ function qarzdor(v){
 let PAPKA = null;
 function harakat(v){
   const T = {
-    ochirildi: {nom:"Убран (йук)", ic:"➖", cls:"yoq"},
-    qoshilgan: {nom:"Добавлен (кушилади)", ic:"📥", cls:"ertasi"},
-    kechagidan:{nom:"Со вчера с 0", ic:"↩️", cls:"nol"},
-    vnesenie:  {nom:"Внесение (минус)", ic:"💵", cls:"kech"},
+    ochirildi: {nom:"Убран (йук)"},
+    qoshilgan: {nom:"Добавлен (кушилади)"},
+    kechagidan:{nom:"Со вчера с 0"},
+    vnesenie:  {nom:"Внесение (минус)"},
   };
   const by = k => D.harakatlar.filter(h=>h.turi===k)
      .sort((a,b)=> (b.sana+b.kun).localeCompare(a.sana+a.kun) || a.tochka.localeCompare(b.tochka));
   if(!PAPKA){
-    v.innerHTML = `<div class="cards">${Object.keys(T).map(k=>{ const n = by(k).length;
-      const sum = k==="qoshilgan"||k==="vnesenie" ? `<div class="s">${fmt(by(k).reduce((a,h)=>a+h.summa,0))} сум</div>` : `<div class="s">записей</div>`;
-      return `<div class="card papka" data-p="${k}" style="cursor:pointer"><div class="k">${T[k].ic} ${T[k].nom}</div><div class="v">${n}</div>${sum}</div>`;}).join("")}</div>
-      <p class="muted" style="text-align:center;margin:4px 0">Нажмите на папку, чтобы открыть список</p>`;
+    v.innerHTML = `<div class="cards">${Object.keys(T).map(k=>
+      `<div class="card papka" data-p="${k}" style="cursor:pointer"><div class="k">${T[k].nom}</div><div class="v">${by(k).length}</div></div>`).join("")}</div>`;
     v.querySelectorAll(".papka").forEach(c=>c.onclick=()=>{ PAPKA=c.dataset.p; render(); });
     return;
   }
@@ -183,7 +181,7 @@ function harakat(v){
   v.innerHTML = `<div class="box">
     <div style="display:flex;align-items:center;gap:8px;margin-bottom:8px">
       <button id="orqa" class="btn" style="padding:6px 10px">‹ Назад</button>
-      <h2 style="margin:0">${T[k].ic} ${T[k].nom} <span class="muted">(${L.length})</span></h2></div>
+      <h2 style="margin:0">${T[k].nom} <span class="muted">(${L.length})</span></h2></div>
     ${L.length?`<table><thead><tr>${ustun.map((u,i)=>`<th class="${u==="Сумма"?"num":""}">${u}</th>`).join("")}</tr></thead>
       <tbody>${L.map(h=>`<tr>${qator(h)}</tr>`).join("")}</tbody></table>`:'<div class="empty">Пока нет</div>'}
     ${(k==="qoshilgan"||k==="vnesenie")&&L.length?`<div style="text-align:right;margin-top:8px;font-weight:700">Итого: ${fmt(L.reduce((a,h)=>a+h.summa,0))} сум</div>`:""}
