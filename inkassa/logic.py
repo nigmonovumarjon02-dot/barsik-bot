@@ -285,7 +285,7 @@ def _yoz(rows: list[list], fayl: Path, asosiy_soni: int | None = None) -> None:
     for c in ws[1]:
         c.font = Font(bold=True)
         c.alignment = Alignment(horizontal="center")
-    acc = '_-* # ##0_-;-* # ##0_-;_-* "-"_-;_-@_-'
+    acc = '_-* #,##0_-;\\-* #,##0_-;_-* "-"??_-;_-@_-'   # Excel'dagi "Финансовый" formati (sizning faylingizdagidek)
     for (c,) in ws.iter_rows(min_row=2, max_row=last, min_col=5, max_col=5):
         c.number_format = acc
     for (c,) in ws.iter_rows(min_row=2, max_row=last, min_col=4, max_col=4):
