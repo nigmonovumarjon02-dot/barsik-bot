@@ -23,7 +23,7 @@ from openpyxl.formatting.rule import Rule
 from openpyxl.styles import Alignment, Border, Font, PatternFill, Side
 from openpyxl.styles.differential import DifferentialStyle
 
-DOIMIY_OLIB_TASHLASH = {"W052", "W069", "W088", "W119", "W218", "W227"}
+DOIMIY_OLIB_TASHLASH = {"W052", "W069", "W088", "W218", "W227"}
 DOIMIY_QOSHISH = {"W124": "W124 S Сити Молл экс"}
 
 
