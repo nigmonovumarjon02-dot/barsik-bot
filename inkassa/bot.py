@@ -152,7 +152,8 @@ async def sana_tanlandi(c: CallbackQuery) -> None:
     sessiya[c.from_user.id] = {"sana": d, "reja": None, "kutish": True}
     await c.message.edit_text(f"📅 {d:%d.%m.%Y} tanlandi.")
     await c.message.answer(
-        "Menga yuboring: qaysi filiallar <b>йук</b> va qaysilari <b>кушилади</b>.", parse_mode="HTML")
+        "Menga yuboring: qaysi filiallar <b>йук</b> va qaysilari <b>кушилади</b>.\n"
+        "Hech narsa bo'lmasa — «йук» deb yozing.", parse_mode="HTML")
     await c.answer()
 
 
