@@ -341,7 +341,8 @@ async def doc(m: Message) -> None:
     u = m.from_user
     # Guruh: Safia Finance boti guruhga report tashlasa, o'zi saqlaymiz (Bot-to-Bot mode, admin, privacy off)
     if m.chat.type in ("group", "supergroup"):
-        if u and u.is_bot and (not SAFIA_BOT or (u.username or "").lower() == SAFIA_BOT):
+        if u and ((u.is_bot and (not SAFIA_BOT or (u.username or "").lower() == SAFIA_BOT))
+                  or u.id == owner_id()):
             await save_report(m)
         return
     if u and u.id == owner_id() and not await save_report(m):
