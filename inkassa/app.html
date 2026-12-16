@@ -67,10 +67,8 @@
   </div>
   <div class="tabs" id="tabs">
     <button data-t="umumiy" class="on">Umumiy</button>
-    <button data-t="qarzdor">Qarzdor kunlar</button>
-    <button data-t="jadval">Oylik jadval</button>
+    <button data-t="qarzdor">Topshirilmaganlar</button>
     <button data-t="harakat">Qo'shilgan / ayirilgan</button>
-    <button data-t="kech">Kechikish</button>
   </div>
   <div id="view"><div class="empty">Yuklanmoqda…</div></div>
 </div>
@@ -98,7 +96,7 @@ async function load(){
 function render(){
   const v = document.getElementById("view");
   if(!D.tasdiqlangan.length){ v.innerHTML = '<div class="empty">Bu oyda hali tasdiqlangan inkassatsiya yo\'q.</div>'; return; }
-  ({umumiy, qarzdor, jadval, harakat, kech})[TAB](v);
+  ({umumiy, qarzdor, harakat})[TAB](v);
 }
 
 function umumiy(v){
@@ -109,14 +107,14 @@ function umumiy(v){
     <div class="card"><div class="k">Oy bo'yicha jami</div><div class="v">${fmt(D.jami)}</div>
       <div class="s">${fark===null?"oldingi oy ma'lumoti yo'q":(fark>=0?"▲ ":"▼ ")+Math.abs(fark)+"% oldingi oyga nisbatan"}</div></div>
     <div class="card"><div class="k">Tasdiqlangan kunlar</div><div class="v">${D.tasdiqlangan.length}</div><div class="s">${hujjat} ta hujjat</div></div>
-    <div class="card"><div class="k">Qarzdor kunlar</div><div class="v" style="color:${D.qarzdor.length?"var(--bad)":"var(--ok)"}">${D.qarzdor.length?"✗ "+D.qarzdor.length:"✓ 0"}</div><div class="s">topshirilmay qolgan</div></div>
+    <div class="card"><div class="k">Topshirilmaganlar</div><div class="v" style="color:${D.qarzdor.length?"var(--bad)":"var(--ok)"}">${D.qarzdor.length?"✗ "+D.qarzdor.length:"✓ 0"}</div><div class="s">hali topshirilmagan</div></div>
     <div class="card"><div class="k">Filiallar</div><div class="v">${D.filiallar.length}</div><div class="s">oy davomida</div></div>
   </div>
   <div class="box"><h2>Kunlik summa</h2><div class="chart" id="ch"><div class="tip" id="tip"></div></div></div>
   <div class="box"><h2>Kunlar</h2><table><thead><tr><th>Sana</th><th class="num">Hujjat</th><th class="num">Jami</th><th>Tasdiqladi</th><th></th></tr></thead><tbody>
   ${D.kunlar.slice().reverse().map(k=>`<tr><td>${dm(k.sana)}</td><td class="num">${k.hujjatlar}</td><td class="num">${fmt(k.jami)}</td><td class="muted">${esc(k.tasdiqlagan)}</td>
     <td><a href="#" data-f="${k.sana}">📎 fayl</a></td></tr>`).join("")}</tbody></table></div>
-  <div class="box"><h2>Excel</h2><p class="muted" style="margin:0 0 8px">Oylik jadval, qarzdor kunlar, harakatlar va kunlar — bitta faylda.</p>
+  <div class="box"><h2>Excel</h2><p class="muted" style="margin:0 0 8px">Kunlar, topshirilmaganlar va qo'shilgan/ayirilganlar — bitta faylda.</p>
     <button class="btn" id="xl">⬇️ ${OYLAR[M-1]} hisobotini yuklab olish</button></div>`;
   chart(); document.getElementById("xl").onclick = () => yukla(`api/excel?oy=${Y}-${String(M).padStart(2,"0")}`, `inkassa ${OYLAR[M-1]} ${Y}.xlsx`);
   v.querySelectorAll("[data-f]").forEach(a=>a.onclick=e=>{e.preventDefault(); yukla(`api/fayl?kun=${a.dataset.f}`, `инкасса ${dm(a.dataset.f).replace(".",",")}.xlsx`);});
@@ -143,29 +141,16 @@ function chart(){
 }
 
 function qarzdor(v){
-  v.innerHTML = `<div class="box"><h2>Topshirilmay qolgan kunlar</h2>
-  <p class="muted" style="margin:0 0 8px">Filial odatda topshiradi, lekin shu kunning puli hali hech qaysi faylga kirmagan. Regionlar ertasi kuni topshirishi normal — ${2} kun o'tmaguncha bu yerda chiqmaydi.</p>
-  ${D.qarzdor.length?`<table><thead><tr><th>Filial</th><th>Kun</th><th class="num">O'tdi</th><th>Sabab</th></tr></thead><tbody>
-  ${D.qarzdor.map(x=>`<tr><td>${esc(x.tochka)}</td><td>${dm(x.sana)}</td><td class="num">${x.kun_otdi} kun</td><td class="muted">${esc(x.sabab)}</td></tr>`).join("")}
+  v.innerHTML = `<div class="box"><h2>Topshirilmaganlar</h2>
+  <p class="muted" style="margin:0 0 8px">Kecha topshirgan, lekin shu kunning puli hali hech qaysi faylga kirmagan. Keyin (ertasi kuni yoki boshqa kuni) qo'shilsa — ro'yxatdan o'zi chiqib ketadi.</p>
+  ${D.qarzdor.length?`<table><thead><tr><th>Filial</th><th>Topshirilmagan kun</th><th>Sabab</th></tr></thead><tbody>
+  ${D.qarzdor.map(x=>`<tr><td>${esc(x.tochka)}</td><td><b>${dm(x.sana)}</b>${x.kun_otdi?`<div class="muted" style="font-size:11px">${x.kun_otdi} kun o'tdi</div>`:""}</td><td class="muted">${esc(x.sabab)}</td></tr>`).join("")}
   </tbody></table>`:'<div class="empty">✓ Hammasi topshirilgan</div>'}</div>
   ${D.takror.length?`<div class="box"><h2>Ikki marta kirgan</h2>
   <p class="muted" style="margin:0 0 8px">Bir kunning puli ikki xil faylda kelgan — tekshirib ko'ring.</p>
   <table><thead><tr><th>Filial</th><th>Kun puli</th><th>Fayllar</th><th class="num">Summa</th></tr></thead><tbody>
   ${D.takror.map(x=>`<tr><td>${esc(x.tochka)}</td><td>${dm(x.sana)}</td><td>${x.fayllar.map(dm).join(", ")}</td><td class="num">${fmt(x.summa)}</td></tr>`).join("")}
   </tbody></table></div>`:""}`;
-}
-
-function jadval(v){
-  v.innerHTML = `<div class="box"><div class="legend">
-    ${["ok","ertasi","kech","nol","yoq","kutish"].map(k=>`<span><i class="${k}">${BELGI[k]}</i>${NOM[k]}</span>`).join("")}</div>
-    <input class="q" id="q" placeholder="Filial qidirish…">
-    <div class="grid"><table><thead><tr><th class="nm">Filial</th>${D.sanalar.map(s=>`<th>${s.slice(8,10)}</th>`).join("")}<th class="num" style="padding:0 8px">Jami</th></tr></thead>
-    <tbody id="tb"></tbody></table></div></div>`;
-  const fill = q => { document.getElementById("tb").innerHTML = D.filiallar.filter(f=>!q||f.tochka.toLowerCase().includes(q)).map(f=>
-    `<tr><td class="nm" title="${esc(f.tochka)}">${esc(f.tochka)}</td>${f.kataklar.map((k,i)=>
-      `<td class="c ${k[0]}" title="${esc(f.tochka)} · ${dm(D.sanalar[i])} · ${NOM[k[0]]||"—"}${k[1]?" · "+fmt(k[1])+" so'm":""}">${BELGI[k[0]]}</td>`).join("")}
-      <td class="num" style="padding:0 8px">${fmt(f.jami)}</td></tr>`).join(""); };
-  fill(""); document.getElementById("q").oninput = e => fill(e.target.value.trim().toLowerCase());
 }
 
 function harakat(v){
@@ -177,14 +162,6 @@ function harakat(v){
   ${D.harakatlar.map(h=>`<tr><td>${dm(h.kun)}${h.sana!==h.kun?`<div class="muted" style="font-size:11px">${dm(h.sana)} puli</div>`:""}</td><td>${esc(h.tochka)}</td>
     <td><span class="tag ${T[h.turi]?.[1]||""}">${T[h.turi]?.[0]||h.turi}</span></td><td class="num">${h.turi==="vnesenie"?"−":""}${fmt(h.summa)}</td></tr>`).join("")}
   </tbody></table>`:'<div class="empty">Hali yo\'q</div>'}</div>`;
-}
-
-function kech(v){
-  v.innerHTML = `<div class="box"><h2>Kechikib topshirganlar</h2>
-  <p class="muted" style="margin:0 0 8px">«Ertasi kuni» — regionlar uchun normal. «2+ kun» — haqiqiy kechikish.</p>
-  ${D.kechikish.length?`<table><thead><tr><th>Filial</th><th class="num">Ertasi kuni</th><th class="num">2+ kun</th></tr></thead><tbody>
-  ${D.kechikish.map(x=>`<tr><td>${esc(x.tochka)}</td><td class="num">${x.ertasi}</td><td class="num" style="color:${x.kech?"var(--warn)":"inherit"}">${x.kech}</td></tr>`).join("")}
-  </tbody></table>`:'<div class="empty">Kechikish yo\'q</div>'}</div>`;
 }
 
 function yukla(url, nom){
