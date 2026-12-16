@@ -274,8 +274,6 @@ def tayyorla(sorov: Sorov, reports: Path) -> Reja:
             vnesenie += [v for v in vn_q if v[0] == t]
             if summa == 0:
                 ogoh.append(f"{t}: {qd:%d.%m} reportida summasi 0.")
-        if qd == d and any(r[1] == t for r in rows) and t not in ochir:
-            ogoh.append(f"{t} {qd:%d.%m} reportida allaqachon bor — ikki marta kirib qolmasin.")
         qosh.append([f"{qd:%d.%m.%Y}", t, firma, schet, summa])
 
     vnesenie = [v for v in vn_bugun if v[0] not in ochir] + vnesenie
