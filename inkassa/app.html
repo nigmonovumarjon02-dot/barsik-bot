@@ -149,15 +149,46 @@ function qarzdor(v){
 `;
 }
 
+let PAPKA = null;
 function harakat(v){
-  const T = {ochirildi:["Убран (йук)","yoq"], qoshilgan:["Добавлен (кушилади)","ertasi"], kechagidan:["Со вчера с 0","nol"], vnesenie:["Внесение (минус)","kech"]};
-  const sanoq = Object.fromEntries(Object.keys(T).map(k=>[k,D.harakatlar.filter(h=>h.turi==k).length]));
-  v.innerHTML = `<div class="cards">${Object.keys(T).map(k=>`<div class="card"><div class="k">${T[k][0]}</div><div class="v">${sanoq[k]}</div></div>`).join("")}</div>
-  <div class="box"><h2>Что добавлено и убрано по дням</h2>
-  ${D.harakatlar.length?`<table><thead><tr><th>Файл</th><th>Филиал</th><th>Что</th><th class="num">Сумма</th></tr></thead><tbody>
-  ${D.harakatlar.map(h=>`<tr><td>${dm(h.kun)}${h.sana!==h.kun?`<div class="muted" style="font-size:11px">за ${dm(h.sana)}</div>`:""}</td><td>${esc(h.tochka)}</td>
-    <td><span class="tag ${T[h.turi]?.[1]||""}">${T[h.turi]?.[0]||h.turi}</span></td><td class="num">${h.turi==="vnesenie"?"−":""}${fmt(h.summa)}</td></tr>`).join("")}
-  </tbody></table>`:'<div class="empty">Пока нет</div>'}</div>`;
+  const T = {
+    ochirildi: {nom:"Убран (йук)", ic:"➖", cls:"yoq"},
+    qoshilgan: {nom:"Добавлен (кушилади)", ic:"📥", cls:"ertasi"},
+    kechagidan:{nom:"Со вчера с 0", ic:"↩️", cls:"nol"},
+    vnesenie:  {nom:"Внесение (минус)", ic:"💵", cls:"kech"},
+  };
+  const by = k => D.harakatlar.filter(h=>h.turi===k)
+     .sort((a,b)=> (b.sana+b.kun).localeCompare(a.sana+a.kun) || a.tochka.localeCompare(b.tochka));
+  if(!PAPKA){
+    v.innerHTML = `<div class="cards">${Object.keys(T).map(k=>{ const n = by(k).length;
+      const sum = k==="qoshilgan"||k==="vnesenie" ? `<div class="s">${fmt(by(k).reduce((a,h)=>a+h.summa,0))} сум</div>` : `<div class="s">записей</div>`;
+      return `<div class="card papka" data-p="${k}" style="cursor:pointer"><div class="k">${T[k].ic} ${T[k].nom}</div><div class="v">${n}</div>${sum}</div>`;}).join("")}</div>
+      <p class="muted" style="text-align:center;margin:4px 0">Нажмите на папку, чтобы открыть список</p>`;
+    v.querySelectorAll(".papka").forEach(c=>c.onclick=()=>{ PAPKA=c.dataset.p; render(); });
+    return;
+  }
+  const k = PAPKA, L = by(k);
+  const ustun = {
+    ochirildi: ["Филиал","День"],
+    kechagidan:["Филиал","День"],
+    qoshilgan: ["Филиал","За день","В файл","Сумма"],
+    vnesenie:  ["Филиал","День","Сумма"],
+  }[k];
+  const qator = h => ({
+    ochirildi: `<td>${esc(h.tochka)}</td><td><b>${dm(h.sana)}</b></td>`,
+    kechagidan:`<td>${esc(h.tochka)}</td><td><b>${dm(h.sana)}</b></td>`,
+    qoshilgan: `<td>${esc(h.tochka)}</td><td><b>${dm(h.sana)}</b></td><td class="muted">${dm(h.kun)}</td><td class="num">${fmt(h.summa)}</td>`,
+    vnesenie:  `<td>${esc(h.tochka)}</td><td><b>${dm(h.sana)}</b></td><td class="num">${fmt(h.summa)}</td>`,
+  }[k]);
+  v.innerHTML = `<div class="box">
+    <div style="display:flex;align-items:center;gap:8px;margin-bottom:8px">
+      <button id="orqa" class="btn" style="padding:6px 10px">‹ Назад</button>
+      <h2 style="margin:0">${T[k].ic} ${T[k].nom} <span class="muted">(${L.length})</span></h2></div>
+    ${L.length?`<table><thead><tr>${ustun.map((u,i)=>`<th class="${u==="Сумма"?"num":""}">${u}</th>`).join("")}</tr></thead>
+      <tbody>${L.map(h=>`<tr>${qator(h)}</tr>`).join("")}</tbody></table>`:'<div class="empty">Пока нет</div>'}
+    ${(k==="qoshilgan"||k==="vnesenie")&&L.length?`<div style="text-align:right;margin-top:8px;font-weight:700">Итого: ${fmt(L.reduce((a,h)=>a+h.summa,0))} сум</div>`:""}
+  </div>`;
+  document.getElementById("orqa").onclick = ()=>{ PAPKA=null; render(); };
 }
 
 function yukla(url, nom){
@@ -167,7 +198,7 @@ function yukla(url, nom){
 }
 
 document.getElementById("tabs").onclick = e => { const b = e.target.closest("button"); if(!b) return;
-  TAB = b.dataset.t; document.querySelectorAll("#tabs button").forEach(x=>x.classList.toggle("on", x===b)); if(D) render(); };
+  TAB = b.dataset.t; PAPKA = null; document.querySelectorAll("#tabs button").forEach(x=>x.classList.toggle("on", x===b)); if(D) render(); };
 document.getElementById("prev").onclick = () => { M--; if(M<1){M=12;Y--;} load(); };
 document.getElementById("next").onclick = () => { M++; if(M>12){M=1;Y++;} load(); };
 load();
