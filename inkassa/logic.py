@@ -117,12 +117,40 @@ def report_path(folder: Path, d: date) -> Path:
     return folder / f"report_{d:%d.%m.%Y}.xlsx"
 
 
-def load_report(path: Path) -> list[list]:
-    ws = openpyxl.load_workbook(path, data_only=True)["Отчет"]
+def load_report(path: Path, vnesenie: list | None = None) -> list[list]:
+    """«Отчет» qatorlari. «Смены»da «Внесения» bo'lsa, o'sha smenaning summasidan ayiriladi
+    va (tochka, sana, vnesenie, eski, yangi) vnesenie ro'yxatiga yoziladi."""
+    wb = openpyxl.load_workbook(path, data_only=True)
     rows = []
-    for r in ws.iter_rows(min_row=2, values_only=True):
+    for r in wb["Отчет"].iter_rows(min_row=2, values_only=True):
         if r[1]:
             rows.append([r[0], r[1], r[2], r[3], r[4] or 0])
+    if "Смены" in wb.sheetnames:
+        sm = list(wb["Смены"].iter_rows(values_only=True))
+        if sm:
+            h = [str(x or "").strip() for x in sm[0]]
+            try:
+                iT, iV, iB = h.index("Точка"), h.index("Внесения"), h.index("Выручка")
+            except ValueError:
+                return rows
+            ishlatilgan: set[int] = set()
+            for r in sm[1:]:
+                if not r or not r[iT] or not r[iV]:
+                    continue
+                vn = int(round(float(r[iV] or 0)))
+                if vn <= 0:
+                    continue
+                vyr = int(round(float(r[iB] or 0)))
+                mos = [i for i, x in enumerate(rows) if x[1] == r[iT] and i not in ishlatilgan]
+                aniq = [i for i in mos if int(round(float(rows[i][4]))) == vyr] or mos
+                if not aniq:
+                    continue
+                i = aniq[0]
+                ishlatilgan.add(i)
+                eski = rows[i][4]
+                rows[i][4] = eski - vn
+                if vnesenie is not None:
+                    vnesenie.append((rows[i][1], str(rows[i][0]), vn, eski, rows[i][4]))
     return rows
 
 
@@ -144,6 +172,7 @@ class Reja:
     firma: str = ""
     schet: str = ""
     doimiy_qoshilgan: list[list] = field(default_factory=list)   # reportda yo'q, biz 0 bilan qo'shganlar
+    vnesenie: list[tuple] = field(default_factory=list)          # (tochka, sana, vnesenie, eski, yangi)
 
     def natija_soni(self, kechagini_qosh: bool = True) -> tuple[int, int, int]:
         """(filiallar, hujjatlar, summa) — tasdiqlansa nima chiqadi."""
@@ -160,6 +189,12 @@ class Natija:
     summa: int
     ogohlantirish: list[str]
     izoh: list[str]
+
+
+def vnesenie_matni(v: tuple) -> str:
+    t, sana, vn, eski, yangi = v
+    f = lambda n: f"{n:,}".replace(",", " ")
+    return f"{t} {sana[:5]} kuni {f(vn)} so'm внесение qilgan — minus qildim ({f(eski)} → {f(yangi)})"
 
 
 def filiallar_soni(rows) -> int:
@@ -183,10 +218,12 @@ def tayyorla(sorov: Sorov, reports: Path) -> Reja:
     p = report_path(reports, d)
     if not p.exists():
         raise Xato(f"{p.name} hali yo'q (Safia Finance'dan kelmagan).")
-    bugun = load_report(p)
+    vn_bugun: list[tuple] = []
+    bugun = load_report(p, vn_bugun)
     firma, schet = bugun[0][2], bugun[0][3]
     sana_s = f"{d:%d.%m.%Y}"
     ogoh: list[str] = []
+    vnesenie: list[tuple] = []
 
     rows = [r for r in bugun if code(r[1]) not in DOIMIY_OLIB_TASHLASH]
     doimiy = [[sana_s, nom, firma, schet, 0] for k, nom in DOIMIY_QOSHISH.items()
@@ -217,7 +254,8 @@ def tayyorla(sorov: Sorov, reports: Path) -> Reja:
     qosh: list[list] = []
     for qd, nom, summa in sorov.qoshish:
         qp = report_path(reports, qd)
-        manba = load_report(qp) if qp.exists() else []
+        vn_q: list[tuple] = []
+        manba = load_report(qp, vn_q) if qp.exists() else []
         top = find_branch(nom, sorted({r[1] for r in manba} | {r[1] for r in bugun}))
         if len(top) != 1:
             ogoh.append(f"'{qd:%d.%m} {nom} кушилади' — filial {'topilmadi' if not top else 'aniq emas'}.")
@@ -228,11 +266,14 @@ def tayyorla(sorov: Sorov, reports: Path) -> Reja:
                 ogoh.append(f"{t}: {qp.name} yo'q, summani olib bo'lmadi.")
                 continue
             summa = sum(r[4] for r in manba if r[1] == t)
+            vnesenie += [v for v in vn_q if v[0] == t]
             if summa == 0:
                 ogoh.append(f"{t}: {qd:%d.%m} reportida summasi 0.")
         qosh.append([f"{qd:%d.%m.%Y}", t, firma, schet, summa])
 
-    return Reja(d, rows, filiallar_soni(rows), kechagi, kechagidan, ochir, qosh, ogoh, firma, schet, doimiy)
+    vnesenie = [v for v in vn_bugun if v[0] not in ochir] + vnesenie
+    return Reja(d, rows, filiallar_soni(rows), kechagi, kechagidan, ochir, qosh, ogoh, firma, schet, doimiy,
+                vnesenie)
 
 
 def yakunla(reja: Reja, chiqish: Path, kechagini_qosh: bool = True) -> Natija:
@@ -250,6 +291,7 @@ def yakunla(reja: Reja, chiqish: Path, kechagini_qosh: bool = True) -> Natija:
                 pastki.append([sana_s, t, reja.firma, reja.schet, 0])
                 izoh.append(f"Kechagidan 0 bilan qo'shildi: {t}")
     izoh += [f"O'chirildi: {t}" for t in reja.ochiriladi]
+    izoh += [vnesenie_matni(v) for v in reja.vnesenie]
     izoh += [f"Qo'shildi: {r[0][:5]} {r[1]} — {r[4]:,}".replace(",", " ") for r in reja.qoshiladi]
     allr = asosiy + pastki + [list(r) for r in reja.qoshiladi]
     fayl = chiqish / f"инкасса {reja.sana:%d,%m}.xlsx"

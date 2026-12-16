@@ -24,7 +24,7 @@ from aiogram.types import (BufferedInputFile, BusinessConnection, CallbackQuery,
                            ReplyKeyboardRemove)
 
 from . import store
-from .logic import Reja, Sorov, Xato, parse_xabar, tayyorla, yakunla
+from .logic import Reja, Sorov, Xato, parse_xabar, tayyorla, vnesenie_matni, yakunla
 
 log = logging.getLogger("inkassa")
 
@@ -180,6 +180,7 @@ def tasdiq_matni(r: Reja, sorov: Sorov | None = None) -> str:
         "Siz yuborganingiz bo'yicha:\n" + filial_matni(r),
         royxat("➖ O'chirildi", r.ochiriladi),
         royxat("📥 Qo'shildi", [f"{q[0][:5]} {q[1]} — {fmt(q[4])}" for q in r.qoshiladi]),
+        royxat("💵 Внесение bor edi — minus qildim", [vnesenie_matni(v) for v in r.vnesenie]),
         f"Umumiy: {fil} ta filial + {len(r.qoshiladi)} ta qo'shilgan = <b>{huj} ta hujjat</b>\n"
         f"Jami: <b>{fmt(summa)} so'm</b>",
     ]
