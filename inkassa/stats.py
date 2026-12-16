@@ -50,8 +50,8 @@ def oylik(yil: int, oy: int) -> dict:
 
     # Topshirilmaganlar: oldingi tasdiqlangan kunda topshirgan, shu kunning puli esa hali hech qaysi faylda yo'q.
     # Keyin (ertasi kuni yoki boshqa kuni) qo'shilsa — ro'yxatdan o'zi chiqib ketadi.
-    pul_bor = {k for k, qs in kun_qator.items() if any(q.summa != 0 for q in qs)}
-    nol_bor = {k for k, qs in kun_qator.items() if qs and not any(q.summa != 0 for q in qs)}
+    # Faylda bor bo'lsa (summasi 0 bo'lsa ham) — topshirilgan. Faqat faylda umuman yo'q bo'lsa — «Не сдано».
+    pul_bor = {k for k, qs in kun_qator.items() if qs}
     tasdiq_sort = sorted(tasdiq)
     oldingi_kun = {d: (tasdiq_sort[i - 1] if i else None) for i, d in enumerate(tasdiq_sort)}
     # oyning birinchi tasdiqlangan kuni uchun — o'tgan oyning oxirgi kuni bilan solishtiramiz
@@ -62,8 +62,7 @@ def oylik(yil: int, oy: int) -> dict:
             for q in store.qatorlar(oldin[-1].sana, oldin[-1].sana):
                 nomlar.setdefault(q.kod, q.tochka)
                 kun_qator[(q.kod, q.sana)].append(q)
-                if q.summa != 0:
-                    pul_bor.add((q.kod, q.sana))
+                pul_bor.add((q.kod, q.sana))
     qarzdor = []
     for d in tasdiq_sort:
         kecha = oldingi_kun.get(d)
@@ -72,9 +71,7 @@ def oylik(yil: int, oy: int) -> dict:
         for kod in sorted({k for (k, dd) in pul_bor if dd == kecha}):
             if (kod, d) in pul_bor:
                 continue
-            sabab = ("инкассатор написал «йук»" if (kod, d) in ochirilgan
-                     else "сумма 0 (смена не закрыта)" if (kod, d) in nol_bor
-                     else "нет в отчёте")
+            sabab = "инкассатор написал «йук»" if (kod, d) in ochirilgan else "нет в отчёте"
             qarzdor.append({"kod": kod, "tochka": nomlar.get(kod, kod), "sana": d.isoformat(),
                             "kun_otdi": (oxirgi - d).days if oxirgi else 0, "sabab": sabab})
 
