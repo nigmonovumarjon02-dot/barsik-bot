@@ -151,11 +151,11 @@ def excel(yil: int, oy: int) -> bytes:
     q.column_dimensions["A"].width = 30
     q.column_dimensions["D"].width = 40
 
-    h = wb.create_sheet("Добавлено и убрано")
+    h = wb.create_sheet("Внесение и с 0")
     h.append(["Файл за", "За какой день", "Точка", "Что", "Сумма"])
     nom = {"ochirildi": "Убран (йук)", "qoshilgan": "Добавлен (кушилади)", "kechagidan": "Со вчера с 0",
            "vnesenie": "Внесение (минус)"}
-    for x in st["harakatlar"]:
+    for x in [x for x in st["harakatlar"] if x["turi"] in ("kechagidan", "vnesenie")]:
         h.append([x["kun"], x["sana"], x["tochka"], nom.get(x["turi"], x["turi"]), x["summa"]])
         h.cell(h.max_row, 5).number_format = acc
     h.column_dimensions["C"].width = 30

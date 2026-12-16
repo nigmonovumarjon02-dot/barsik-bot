@@ -68,7 +68,7 @@
   <div class="tabs" id="tabs">
     <button data-t="umumiy" class="on">Общее</button>
     <button data-t="qarzdor">Не сдано</button>
-    <button data-t="harakat">Добавлено / убрано</button>
+    <button data-t="harakat">Внесение / с 0</button>
   </div>
   <div id="view"><div class="empty">Загрузка…</div></div>
 </div>
@@ -114,7 +114,7 @@ function umumiy(v){
   <div class="box"><h2>По дням</h2><table><thead><tr><th>Дата</th><th class="num">Док.</th><th class="num">Сумма</th><th>Подтвердил</th><th></th></tr></thead><tbody>
   ${D.kunlar.slice().reverse().map(k=>`<tr><td>${dm(k.sana)}</td><td class="num">${k.hujjatlar}</td><td class="num">${fmt(k.jami)}</td><td class="muted">${esc(k.tasdiqlagan)}</td>
     <td><a href="#" data-f="${k.sana}">📎 файл</a></td></tr>`).join("")}</tbody></table></div>
-  <div class="box"><h2>Excel</h2><p class="muted" style="margin:0 0 8px">По дням, не сдано, добавлено/убрано — в одном файле.</p>
+  <div class="box"><h2>Excel</h2><p class="muted" style="margin:0 0 8px">По дням, не сдано, внесения и «со вчера с 0» — в одном файле.</p>
     <button class="btn" id="xl">⬇️ Скачать отчёт за ${OYLAR[M-1].toLowerCase()}</button></div>`;
   chart(); document.getElementById("xl").onclick = () => yukla(`api/excel?oy=${Y}-${String(M).padStart(2,"0")}`, `инкассация ${OYLAR[M-1]} ${Y}.xlsx`);
   v.querySelectorAll("[data-f]").forEach(a=>a.onclick=e=>{e.preventDefault(); yukla(`api/fayl?kun=${a.dataset.f}`, `инкасса ${dm(a.dataset.f).replace(".",",")}.xlsx`);});
@@ -152,8 +152,6 @@ function qarzdor(v){
 let PAPKA = null;
 function harakat(v){
   const T = {
-    ochirildi: {nom:"Убран (йук)"},
-    qoshilgan: {nom:"Добавлен (кушилади)"},
     kechagidan:{nom:"Со вчера с 0"},
     vnesenie:  {nom:"Внесение (минус)"},
   };
