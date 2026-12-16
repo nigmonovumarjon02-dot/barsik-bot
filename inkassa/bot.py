@@ -349,14 +349,6 @@ async def tasdiq(c: CallbackQuery) -> None:
                      f"Hujjatlar: {n.hujjatlar}\nJami: {fmt(n.summa)} so'm\n\n{izoh}")[:1024])
     sessiya.pop(c.from_user.id, None)
     await c.answer("Tayyor ✅")
-    try:  # egasiga: topshirilmay qolgan kunlar
-        from .stats import qarzdorlar_matni
-        d = s["sana"]
-        matn = qarzdorlar_matni(d.year, d.month)
-        if matn:
-            await to_owner(matn + "\n\n📊 Подробно — кнопка «Статистика».")
-    except Exception:
-        log.exception("Qarzdorlar xabari")
 
 
 # ------------------------------------------------------------------ reportlarni qabul qilish
