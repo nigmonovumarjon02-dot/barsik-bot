@@ -153,7 +153,7 @@ async def sana_tanlandi(c: CallbackQuery) -> None:
     await c.message.edit_text(f"📅 {d:%d.%m.%Y} tanlandi.")
     await c.message.answer(
         "Menga yuboring: qaysi filiallar <b>йук</b> va qaysilari <b>кушилади</b>.\n\n"
-        "Masalan:\nКибрай йук\nЧирчик йук\n13.12.26 Алмалик кушилади\n12.12.26 Глинка 2.000.000 кушилади\n\n"
+        "Masalan:\nКибрай йук\nЧирчик йук\n13.12.26 Алмалик кушилади\n12.12.26 Глинка кушилади\n\n"
         "Hech narsa bo'lmasa — «йук» deb yozing.", parse_mode="HTML")
     await c.answer()
 
