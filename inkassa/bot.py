@@ -19,7 +19,7 @@ from pathlib import Path
 
 from aiogram import Bot, Dispatcher, F
 from aiogram.filters import Command, CommandStart
-from aiogram.types import (BusinessConnection, CallbackQuery, FSInputFile, InlineKeyboardButton,
+from aiogram.types import (BufferedInputFile, BusinessConnection, CallbackQuery, FSInputFile, InlineKeyboardButton,
                            InlineKeyboardMarkup, KeyboardButton, Message, ReplyKeyboardMarkup,
                            ReplyKeyboardRemove)
 
@@ -158,34 +158,43 @@ async def sana_tanlandi(c: CallbackQuery) -> None:
     await c.answer()
 
 
+def filial_matni(r: Reja) -> str:
+    """1-xabar: reportda nechta filial bor, kechagidan nechtasi qo'shildi."""
+    if not r.kechagidan:
+        return f"📊 {r.sana:%d.%m.%Y} reportida {r.filiallar} ta filial bor."
+    return (f"📊 {r.sana:%d.%m.%Y} reportida {r.filiallar} ta filial bor ekan. "
+            f"{len(r.kechagidan)} tasi yetmadi — kechagi ({r.kechagi:%d.%m}) reportdan qo'shdim:\n"
+            + "\n".join(f"  • {t}" for t in r.kechagidan)
+            + f"\n\nUmumiy: {r.filiallar + len(r.kechagidan)} ta filial.")
+
+
 def tasdiq_matni(r: Reja, sorov: Sorov | None = None) -> str:
+    """2-xabar: inkassator yuborgani bo'yicha nima o'chirildi / qo'shildi, natija, tasdiq."""
     fil, huj, summa = r.natija_soni(kechagini_qosh=True)
     ogoh = list(r.ogohlantirish)
     if sorov and sorov.spisok and r.filiallar + len(r.kechagidan) != sorov.spisok:
-        ogoh.append(f"Inkassator spisokda {sorov.spisok} ta dedi, menda {r.filiallar + len(r.kechagidan)} ta chiqdi.")
+        ogoh.append(f"Siz spisokda {sorov.spisok} ta dedingiz, menda {r.filiallar + len(r.kechagidan)} ta chiqdi.")
     if sorov and sorov.itogo and huj != sorov.itogo:
-        ogoh.append(f"Inkassator итого {sorov.itogo} ta dedi, menda {huj} ta chiqdi.")
+        ogoh.append(f"Siz итого {sorov.itogo} ta dedingiz, menda {huj} ta chiqdi.")
     parts = [
-        f"🔎 {r.sana:%d.%m.%Y} — kechagi ({r.kechagi:%d.%m}) bilan solishtirdim.",
-        royxat("➕ Kechagida bor, bugun yo'q — 0 bilan qo'shiladi", r.kechagidan),
-        royxat("➖ O'chiriladi", r.ochiriladi),
-        royxat("📥 Qo'shiladi", [f"{q[0][:5]} {q[1]} — {fmt(q[4])}" for q in r.qoshiladi]),
-        f"Natija: {fil} ta filial + {len(r.qoshiladi)} = {huj} ta hujjat\nJami: {fmt(summa)} so'm",
+        "Siz yuborganingiz bo'yicha:",
+        royxat("➖ O'chirildi", r.ochiriladi),
+        royxat("📥 Qo'shildi", [f"{q[0][:5]} {q[1]} — {fmt(q[4])}" for q in r.qoshiladi]),
+        f"Umumiy: {fil} ta filial + {len(r.qoshiladi)} ta qo'shilgan = <b>{huj} ta hujjat</b>\n"
+        f"Jami: <b>{fmt(summa)} so'm</b>",
     ]
     if ogoh:
         parts.append("⚠️ " + "\n⚠️ ".join(ogoh))
     elif sorov and sorov.itogo:
-        parts.append(f"✅ Inkassator aytgan итого ({sorov.itogo}) bilan mos.")
-    parts.append("Shular to'g'rimi?")
+        parts.append(f"✅ Siz aytgan итого ({sorov.itogo}) bilan mos.")
+    parts.append("<b>Tasdiqlaysizmi?</b>")
     return "\n\n".join(p for p in parts if p)
 
 
 def tasdiq_tugmalari(r: Reja) -> InlineKeyboardMarkup:
-    rows = [[InlineKeyboardButton(text="✅ To'g'ri, faylni yubor", callback_data="ok:1")]]
-    if r.kechagidan:
-        rows.append([InlineKeyboardButton(text="✅ To'g'ri, lekin kechagidagilarsiz", callback_data="ok:0")])
-    rows.append([InlineKeyboardButton(text="✏️ Qaytadan yozaman", callback_data="qayta")])
-    return InlineKeyboardMarkup(inline_keyboard=rows)
+    return InlineKeyboardMarkup(inline_keyboard=[[
+        InlineKeyboardButton(text="✅ Tasdiqlayman", callback_data="ok:1"),
+        InlineKeyboardButton(text="✏️ O'zgartiramiz", callback_data="qayta")]])
 
 
 @dp.message(F.text & ~F.text.startswith("/"))
@@ -245,8 +254,19 @@ async def _tahlil(uid: int, chat_id: int, kut: float = 3.0) -> None:
         except Exception:
             pass
     s["reja"] = reja
-    await bot.send_message(chat_id, f"📊 {reja.sana:%d.%m.%Y} kuni reportda {reja.filiallar} ta filial bor.")
-    msg = await bot.send_message(chat_id, tasdiq_matni(reja, sorov), reply_markup=tasdiq_tugmalari(reja))
+    await bot.send_message(chat_id, filial_matni(reja))
+    # Ko'rib chiqish uchun tayyor fayl
+    out = Path(tempfile.mkdtemp(prefix="inkassa_out_"))
+    try:
+        n = yakunla(reja, out, kechagini_qosh=True)
+        s["fayl"] = (n.fayl.name, n.fayl.read_bytes())
+        s["natija"] = n
+    finally:
+        shutil.rmtree(out, ignore_errors=True)
+    await bot.send_document(chat_id, BufferedInputFile(s["fayl"][1], filename=s["fayl"][0]),
+                            caption="📎 Faylni ochib ko'rib chiqing 👇")
+    msg = await bot.send_message(chat_id, tasdiq_matni(reja, sorov), reply_markup=tasdiq_tugmalari(reja),
+                                 parse_mode="HTML")
     s["msg"] = msg.message_id
 
 
@@ -254,31 +274,31 @@ async def _tahlil(uid: int, chat_id: int, kut: float = 3.0) -> None:
 async def qayta(c: CallbackQuery) -> None:
     s = sessiya.get(c.from_user.id)
     if s:
-        s["kutish"], s["reja"], s["matn"], s["msg"] = True, None, [], None
+        s["reja"], s["msg"], s["fayl"] = None, None, None   # oldingi yozganlari (matn) saqlanadi
     await c.message.edit_reply_markup(reply_markup=None)
-    await c.message.answer("Mayli, qaytadan yozing: qaysilari йук, qaysilari кушилади.")
+    await c.message.answer(
+        "Nimani o'zgartiramiz? Faqat o'zgarishni yozing:\n"
+        "• olib tashlash kerak bo'lsa — «Филиал йук»\n"
+        "• qo'shish kerak bo'lsa — «DD.MM.YY Филиал кушилади»\n"
+        "Oldin yozganlaringiz saqlanadi, men qayta hisoblayman.")
     await c.answer()
 
 
 @dp.callback_query(F.data.startswith("ok:"))
 async def tasdiq(c: CallbackQuery) -> None:
     s = sessiya.get(c.from_user.id)
-    if not s or not s.get("reja"):
+    if not s or not s.get("fayl"):
         await c.answer("Sessiya eskirgan, /start bosing.", show_alert=True)
         return
     await c.message.edit_reply_markup(reply_markup=None)
-    out = Path(tempfile.mkdtemp(prefix="inkassa_out_"))
-    try:
-        n = yakunla(s["reja"], out, kechagini_qosh=c.data == "ok:1")
-        caption = (f"инкасса {s['sana']:%d.%m.%Y}\nFiliallar: {n.filiallar} | Hujjatlar: {n.hujjatlar}\n"
-                   f"Jami: {fmt(n.summa)} so'm")
-        await bot.send_document(c.message.chat.id, FSInputFile(n.fayl), caption=caption)
-        if owner_id() and c.from_user.id != owner_id():
-            izoh = "\n".join(n.izoh + [f"⚠️ {o}" for o in n.ogohlantirish])
-            await bot.send_document(owner_id(), FSInputFile(n.fayl),
-                                    caption=f"📤 {c.from_user.full_name} oldi.\n{caption}\n\n{izoh}"[:1024])
-    finally:
-        shutil.rmtree(out, ignore_errors=True)
+    n, (nom, data) = s["natija"], s["fayl"]
+    await c.message.answer(f"✅ Tasdiqlandi. {nom} — {n.hujjatlar} ta hujjat, {fmt(n.summa)} so'm. Rahmat!")
+    if owner_id() and c.from_user.id != owner_id():
+        izoh = "\n".join(n.izoh + [f"⚠️ {o}" for o in n.ogohlantirish])
+        await bot.send_document(
+            owner_id(), BufferedInputFile(data, filename=nom),
+            caption=(f"✅ {c.from_user.full_name} tasdiqladi.\n{nom}\nFiliallar: {n.filiallar} | "
+                     f"Hujjatlar: {n.hujjatlar}\nJami: {fmt(n.summa)} so'm\n\n{izoh}")[:1024])
     sessiya.pop(c.from_user.id, None)
     await c.answer("Tayyor ✅")
 
