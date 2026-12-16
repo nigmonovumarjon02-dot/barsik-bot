@@ -146,11 +146,7 @@ function qarzdor(v){
   ${D.qarzdor.length?`<table><thead><tr><th>Филиал</th><th>Не сдано за</th><th>Причина</th></tr></thead><tbody>
   ${D.qarzdor.map(x=>`<tr><td>${esc(x.tochka)}</td><td><b>${dm(x.sana)}</b>${x.kun_otdi?`<div class="muted" style="font-size:11px">прошло дней: ${x.kun_otdi}</div>`:""}</td><td class="muted">${esc(x.sabab)}</td></tr>`).join("")}
   </tbody></table>`:'<div class="empty">✓ Всё сдано</div>'}</div>
-  ${D.takror.length?`<div class="box"><h2>Дубли</h2>
-  <p class="muted" style="margin:0 0 8px">Деньги за один день попали в два файла — проверьте.</p>
-  <table><thead><tr><th>Филиал</th><th>За день</th><th>Файлы</th><th class="num">Сумма</th></tr></thead><tbody>
-  ${D.takror.map(x=>`<tr><td>${esc(x.tochka)}</td><td>${dm(x.sana)}</td><td>${x.fayllar.map(dm).join(", ")}</td><td class="num">${fmt(x.summa)}</td></tr>`).join("")}
-  </tbody></table></div>`:""}`;
+`;
 }
 
 function harakat(v){

@@ -151,15 +151,6 @@ def excel(yil: int, oy: int) -> bytes:
     q.column_dimensions["A"].width = 30
     q.column_dimensions["D"].width = 40
 
-    if st["takror"]:
-        t = wb.create_sheet("Дубли")
-        t.append(["Точка", "За какой день", "В каких файлах", "Сумма"])
-        for x in st["takror"]:
-            t.append([x["tochka"], x["sana"], ", ".join(x["fayllar"]), x["summa"]])
-            t.cell(t.max_row, 4).number_format = acc
-        t.column_dimensions["A"].width = 30
-        t.column_dimensions["C"].width = 26
-
     h = wb.create_sheet("Добавлено и убрано")
     h.append(["Файл за", "За какой день", "Точка", "Что", "Сумма"])
     nom = {"ochirildi": "Убран (йук)", "qoshilgan": "Добавлен (кушилади)", "kechagidan": "Со вчера с 0",
