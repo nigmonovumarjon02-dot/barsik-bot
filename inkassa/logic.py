@@ -54,7 +54,16 @@ def find_branch(name: str, tochkalar: list[str]) -> list[str]:
     exact = [t for t in tochkalar if norm(name_part(t)) == n]
     if exact:
         return exact
-    return [t for t in tochkalar if norm(re.sub(r"^mini\s+", "", name_part(t), flags=re.I)) == n]
+    toza = lambda t: norm(re.sub(r"^mini\s+", "", name_part(t), flags=re.I))
+    mini = [t for t in tochkalar if toza(t) == n]
+    if mini:
+        return mini
+    # Qisqa yozilgan bo'lsa: «Фестиваль» -> «Фестиваль-1». Faqat bittasi mos kelsa olinadi.
+    bosh = [t for t in tochkalar if toza(t).startswith(n + " ") or toza(t).startswith(n)]
+    if bosh:
+        return bosh
+    soz = [t for t in tochkalar if re.search(r"(^| )" + re.escape(n) + r"( |$)", toza(t))]
+    return soz
 
 
 # ---------------------------------------------------------------- inkassator xabari
@@ -100,7 +109,9 @@ def parse_xabar(matn: str, sorov: Sorov | None = None) -> Sorov:
             continue
         m = re.match(r"^(.+?)\s+(иук|иок|yoq|yuq|нет)\.?$", low)
         if m:
-            s.yoq.append(line[: len(line) - len(line.split()[-1])].strip())
+            nom = line[: len(line) - len(line.split()[-1])].strip()
+            nom = re.sub(r"^" + SANA_RE + r"\s+", "", nom)   # «14.12.26 Фестиваль йук» -> «Фестиваль»
+            s.yoq.append(nom)
             continue
         m = re.match(SANA_RE + r"\s+(.+?)\s+(кушилади|кушилсин|qoshiladi|qo'shiladi)\.?$", line, flags=re.I) \
             or re.match(SANA_RE + r"\s+(.+?)\s+(кушилади|кушилсин)\.?$", low)
@@ -178,6 +189,7 @@ class Reja:
     schet: str = ""
     doimiy_qoshilgan: list[list] = field(default_factory=list)   # reportda yo'q, biz 0 bilan qo'shganlar
     vnesenie: list[tuple] = field(default_factory=list)          # (tochka, sana, vnesenie, eski, yangi)
+    yangi: list[str] = field(default_factory=list)               # bugun bor, kechagi reportda yo'q
 
     def natija_soni(self, kechagini_qosh: bool = True) -> tuple[int, int, int]:
         """(filiallar, hujjatlar, summa) — tasdiqlansa nima chiqadi."""
@@ -239,8 +251,11 @@ def tayyorla(sorov: Sorov, reports: Path) -> Reja:
     kechagi = d - timedelta(days=1)
     kp = report_path(reports, kechagi)
     kechagidan: list[str] = []
+    yangi: list[str] = []
     if kp.exists():
         bor = {code(r[1]) for r in rows}
+        kecha_kod = {code(r[1]) for r in load_report(kp)}
+        yangi = sorted({r[1] for r in rows if code(r[1]) not in kecha_kod and code(r[1]) not in DOIMIY_QOSHISH})
         for t in sorted({r[1] for r in load_report(kp)}):
             if code(t) not in bor and code(t) not in DOIMIY_OLIB_TASHLASH:
                 kechagidan.append(t)
@@ -279,7 +294,7 @@ def tayyorla(sorov: Sorov, reports: Path) -> Reja:
 
     vnesenie = [v for v in vn_bugun if v[0] not in ochir] + vnesenie
     return Reja(d, rows, filiallar_soni(rows), kechagi, kechagidan, ochir, qosh, ogoh, firma, schet, doimiy,
-                vnesenie)
+                vnesenie, yangi)
 
 
 def yakunla(reja: Reja, chiqish: Path, kechagini_qosh: bool = True) -> Natija:

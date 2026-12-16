@@ -174,10 +174,15 @@ def tasdiq_matni(r: Reja, sorov: Sorov | None = None) -> str:
     """2-xabar: inkassator yuborgani bo'yicha nima o'chirildi / qo'shildi, natija, tasdiq."""
     fil, huj, summa = r.natija_soni(kechagini_qosh=True)
     ogoh = list(r.ogohlantirish)
-    if sorov and sorov.spisok and r.filiallar + len(r.kechagidan) != sorov.spisok:
-        ogoh.append(f"Siz spisokda {sorov.spisok} ta dedingiz, menda {r.filiallar + len(r.kechagidan)} ta chiqdi.")
+    savol = ""
     if sorov and sorov.itogo and huj != sorov.itogo:
-        ogoh.append(f"Siz итого {sorov.itogo} ta dedingiz, menda {huj} ta chiqdi.")
+        farq = huj - sorov.itogo
+        if farq > 0:
+            savol = (f"❗ Итого {sorov.itogo} ta bo'lishi kerak edi, lekin <b>{farq} ta ko'p</b> chiqdi.\n"
+                     f"<b>Qaysi filial ortiqcha?</b> Yozing: «Filial йук»")
+        else:
+            savol = (f"❗ Итого {sorov.itogo} ta bo'lishi kerak edi, lekin <b>{-farq} ta kam</b> chiqdi.\n"
+                     f"<b>Qaysi filial qo'shiladi?</b> Yozing: «DD.MM.YY Filial кушилади»")
     parts = [
         "Siz yuborganingiz bo'yicha:\n" + filial_matni(r),
         royxat("➖ O'chirildi", r.ochiriladi),
@@ -188,13 +193,20 @@ def tasdiq_matni(r: Reja, sorov: Sorov | None = None) -> str:
     ]
     if ogoh:
         parts.append("⚠️ " + "\n⚠️ ".join(ogoh))
-    elif sorov and sorov.itogo:
-        parts.append(f"✅ Siz aytgan итого ({sorov.itogo}) bilan mos.")
-    parts.append("<b>Tasdiqlaysizmi?</b>")
+    if savol:
+        parts.append(savol)
+    else:
+        if sorov and sorov.itogo:
+            parts.append(f"✅ Итог to'g'ri: {huj} ta.")
+        parts.append("<b>Tasdiqlaysizmi?</b>")
     return "\n\n".join(p for p in parts if p)
 
 
-def tasdiq_tugmalari(r: Reja) -> InlineKeyboardMarkup:
+def tasdiq_tugmalari(r: Reja, sorov: Sorov | None = None) -> InlineKeyboardMarkup:
+    _, huj, _ = r.natija_soni(kechagini_qosh=True)
+    if sorov and sorov.itogo and huj != sorov.itogo:   # avval javob kutamiz; baribir tasdiqlash ham mumkin
+        return InlineKeyboardMarkup(inline_keyboard=[[
+            InlineKeyboardButton(text=f"✅ Baribir tasdiqlayman ({huj} ta)", callback_data="ok:1")]])
     return InlineKeyboardMarkup(inline_keyboard=[[
         InlineKeyboardButton(text="✅ Tasdiqlayman", callback_data="ok:1"),
         InlineKeyboardButton(text="✏️ O'zgartiramiz", callback_data="qayta")]])
@@ -269,7 +281,7 @@ async def _tahlil(uid: int, chat_id: int, kut: float = 3.0) -> None:
         shutil.rmtree(out, ignore_errors=True)
     await bot.send_document(chat_id, BufferedInputFile(s["fayl"][1], filename=s["fayl"][0]),
                             caption="📎 Faylni ochib ko'rib chiqing 👇")
-    msg = await bot.send_message(chat_id, tasdiq_matni(reja, sorov), reply_markup=tasdiq_tugmalari(reja),
+    msg = await bot.send_message(chat_id, tasdiq_matni(reja, sorov), reply_markup=tasdiq_tugmalari(reja, sorov),
                                  parse_mode="HTML")
     s["msg"] = msg.message_id
 
