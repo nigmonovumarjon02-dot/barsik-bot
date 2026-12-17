@@ -210,9 +210,9 @@ class Natija:
 
 
 def vnesenie_matni(v: tuple) -> str:
+    """«16.12 W051 S Ардус — 10 417 000» (Qo'shildi qatorlari kabi)."""
     t, sana, vn, eski, yangi = v
-    f = lambda n: f"{n:,}".replace(",", " ")
-    return f"{t} {sana[:5]} kuni {f(vn)} so'm внесение qilgan — minus qildim ({f(eski)} → {f(yangi)})"
+    return f"{sana[:5]} {t} — {vn:,}".replace(",", " ")
 
 
 def filiallar_soni(rows) -> int:
