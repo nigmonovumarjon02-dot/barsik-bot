@@ -10,6 +10,7 @@ import openpyxl
 from openpyxl.styles import Alignment, Font, PatternFill
 
 from . import store
+from .logic import DOIMIY_OLIB_TASHLASH
 
 
 
@@ -69,7 +70,7 @@ def oylik(yil: int, oy: int) -> dict:
         if not kecha:
             continue
         for kod in sorted({k for (k, dd) in pul_bor if dd == kecha}):
-            if (kod, d) in pul_bor:
+            if (kod, d) in pul_bor or kod in DOIMIY_OLIB_TASHLASH:
                 continue
             sabab = "инкассатор написал «йук»" if (kod, d) in ochirilgan else "нет в отчёте"
             qarzdor.append({"kod": kod, "tochka": nomlar.get(kod, kod), "sana": d.isoformat(),
