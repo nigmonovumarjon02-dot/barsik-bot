@@ -339,7 +339,7 @@ async def tasdiq(c: CallbackQuery) -> None:
         except Exception:
             pass
     await bot.send_document(c.message.chat.id, BufferedInputFile(data, filename=nom),
-                            caption=f"✅ Tasdiqlangan fayl\n{nom} — {n.hujjatlar} ta hujjat, {fmt(n.summa)} so'm. Rahmat!",
+                            caption=f"✅ Tasdiqlangan fayl\n{nom} — {n.hujjatlar} ta hujjat. Rahmat!",
                             reply_markup=asosiy_klaviatura())
     if owner_id() and c.from_user.id != owner_id():
         izoh = "\n".join(n.izoh + [f"⚠️ {o}" for o in n.ogohlantirish])
