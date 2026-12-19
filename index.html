@@ -144,6 +144,16 @@ details.acc ul{margin:0;padding:0 14px 12px 32px;color:#dce8f8}details.acc li{ma
 .exq{font-size:20px;font-weight:600;line-height:1.4;margin:16px 0 14px}.exq b{font-weight:800;font-size:22px}
 .opts.ex6{grid-template-columns:1fr 1fr}.opts.ex6 .opt{font-family:Manrope,sans-serif;font-size:16px;font-weight:700;display:flex;align-items:center;gap:10px;text-align:left;padding:12px}
 .opt .rd{width:20px;height:20px;border-radius:50%;border:2px solid #5e7598;flex:none}.opt.ok .rd{border-color:var(--ok);background:radial-gradient(circle,var(--ok) 45%,transparent 50%)}.opt.no .rd{border-color:var(--bad);background:radial-gradient(circle,var(--bad) 45%,transparent 50%)}
+/* yangi yil */
+.sky{position:absolute;left:0;right:0;top:0;height:120px;overflow:hidden;pointer-events:none;z-index:0;background:radial-gradient(60% 90px at 30% 0%,#3b5bd655,transparent 70%),radial-gradient(50% 80px at 80% 10%,#6a3fd044,transparent 70%);-webkit-mask:linear-gradient(#000 60%,transparent);mask:linear-gradient(#000 60%,transparent)}
+.sky::after{content:"";position:absolute;left:-10%;right:-10%;top:18px;height:40px;background:linear-gradient(90deg,transparent,#6fb6ff22 30%,#b48cff2a 55%,#6fb6ff1c 75%,transparent);filter:blur(10px);transform:skewY(-3deg);animation:aur 9s ease-in-out infinite alternate}@keyframes aur{to{transform:skewY(2deg) translateX(4%);opacity:.6}}
+.top{position:relative;z-index:1}body:has(#sky) .top{padding-top:58px}
+.sleigh{position:absolute;top:6px;left:0;width:200px;z-index:1;opacity:0;animation:fly 18s linear 2s infinite;filter:drop-shadow(0 0 6px #9fd0ff88)}
+@keyframes fly{0%{opacity:0;transform:translate(-230px,26px) rotate(-6deg)}4%{opacity:1}52%{opacity:1;transform:translate(calc(100vw + 30px),-4px) rotate(-4deg)}53%,100%{opacity:0;transform:translate(calc(100vw + 30px),-4px) rotate(-4deg)}}
+.deer{animation:gal .45s ease-in-out infinite alternate}@keyframes gal{to{transform:translateY(-3px)}}
+.spk{animation:tw .6s steps(2) infinite}@keyframes tw{50%{opacity:.35}}
+#snow{position:fixed;inset:0;width:100%;height:100%;pointer-events:none;z-index:5}
+@media (prefers-reduced-motion:reduce){.sleigh,#snow{display:none}}
 /* qoida */
 .rule{margin-top:14px}
 .rule .q{font-family:"PT Serif",serif;font-size:22px;font-weight:700}
@@ -214,6 +224,15 @@ nav button[hidden]{display:none}nav[hidden]{display:none}body.nonav .page{paddin
 </style>
 </head>
 <body>
+<div class="sky" id="sky" aria-hidden="true"><svg class="sleigh" viewBox="-70 -14 330 60" aria-hidden="true"><defs><linearGradient id="trl" x1="0" x2="1"><stop offset="0" stop-color="#9fd0ff" stop-opacity="0"/><stop offset="1" stop-color="#fff6c8" stop-opacity=".9"/></linearGradient></defs>
+<path d="M-70 34Q-30 30 2 26" stroke="url(#trl)" stroke-width="2" fill="none"/>
+<g class="spk"><circle cx="-50" cy="30" r="1.6" fill="#fff"/><circle cx="-30" cy="26" r="1.2" fill="#ffe9a0"/><circle cx="-14" cy="31" r="1.4" fill="#fff"/><circle cx="-40" cy="36" r="1" fill="#ffe9a0"/><path d="M-22 22l1.5 3 3 1.5-3 1.5-1.5 3-1.5-3-3-1.5 3-1.5z" fill="#fff"/></g>
+<g class="sl"><path d="M-2 33L52 33C60 33 62 27 58 24" stroke="#ffd36b" stroke-width="2.4" fill="none" stroke-linecap="round"/><path d="M4 33L8 28M44 33L40 28" stroke="#ffd36b" stroke-width="2"/>
+<path d="M0 22C0 12 8 10 14 14L40 14C46 14 48 18 46 24L42 29L6 29C2 29 0 26 0 22Z" fill="#d8323a"/><path d="M2 20L44 20" stroke="#ffd36b" stroke-width="1.5"/>
+<ellipse cx="9" cy="12" rx="8" ry="7" fill="#7a4a26"/>
+<rect x="18" y="4" width="13" height="13" rx="5" fill="#c8202a"/><circle cx="25" cy="0" r="4" fill="#f4c9a3"/><path d="M21 2Q25 9 29 2" fill="#fff"/><path d="M21-2L25-10L30-2Z" fill="#c8202a"/><circle cx="25" cy="-10" r="1.8" fill="#fff"/></g>
+<path d="M44 16L78 16M74 16L128 16M124 16L178 16" stroke="#ff5a5a" stroke-width="1.4" stroke-dasharray="4 3"/><g transform="translate(70 0)"><g class="deer" style="animation-delay:0s"><path d="M8 26C9 19 26 17 33 20L39 15L42 9L47 10L46 16L42 20C41 25 37 28 33 29L36 38L33 39L29 30L19 30L13 38L10 37L13 29C9 29 7 28 8 26Z" fill="#fff"/><path d="M42 10L39 3M40 6L36 5M45 10L46 2M46 6L50 4" stroke="#fff" stroke-width="1.8" stroke-linecap="round" fill="none"/><path d="M8 24L3 21" stroke="#fff" stroke-width="2.5" stroke-linecap="round"/></g></g><g transform="translate(120 0)"><g class="deer" style="animation-delay:0.15s"><path d="M8 26C9 19 26 17 33 20L39 15L42 9L47 10L46 16L42 20C41 25 37 28 33 29L36 38L33 39L29 30L19 30L13 38L10 37L13 29C9 29 7 28 8 26Z" fill="#fff"/><path d="M42 10L39 3M40 6L36 5M45 10L46 2M46 6L50 4" stroke="#fff" stroke-width="1.8" stroke-linecap="round" fill="none"/><path d="M8 24L3 21" stroke="#fff" stroke-width="2.5" stroke-linecap="round"/></g></g><g transform="translate(170 0)"><g class="deer" style="animation-delay:0.3s"><path d="M8 26C9 19 26 17 33 20L39 15L42 9L47 10L46 16L42 20C41 25 37 28 33 29L36 38L33 39L29 30L19 30L13 38L10 37L13 29C9 29 7 28 8 26Z" fill="#fff"/><path d="M42 10L39 3M40 6L36 5M45 10L46 2M46 6L50 4" stroke="#fff" stroke-width="1.8" stroke-linecap="round" fill="none"/><path d="M8 24L3 21" stroke="#fff" stroke-width="2.5" stroke-linecap="round"/><circle cx="47.5" cy="16" r="2.2" fill="#ff3b3b"/><circle cx="47.5" cy="16" r="5" fill="#ff3b3b" opacity=".35"/></g></g></svg></div>
+<canvas id="snow" aria-hidden="true"></canvas>
 <header class="top">
   <div><h1>Учим русский язык</h1><div class="sub ru" style="font-size:15px;font-style:italic">Шаг за шагом — к свободной речи</div></div>
 </header>
@@ -651,6 +670,19 @@ document.querySelectorAll('nav button').forEach((b,i)=>b.innerHTML=I(NAV[i][1])+
 function go(p){if(p==='pHome'&&!$('pHome').hidden)showView('fold');NAV.forEach(([id])=>$(id).hidden=id!==p);document.querySelectorAll('nav button').forEach(b=>b.setAttribute('aria-current',b.dataset.p===p?'page':'false'));scrollTo(0,0);if(p==='pAdm')loadAdm()}
 document.querySelector('nav').addEventListener('click',e=>{const b=e.target.closest('[data-p]');if(b){go(b.dataset.p);haptic()}});
 
+
+/* qor */
+(()=>{const c=$('snow'),x=c.getContext('2d');let W,H,F=[],dpr=Math.min(2,devicePixelRatio||1),run=true;
+ const size=()=>{W=innerWidth;H=innerHeight;c.width=W*dpr;c.height=H*dpr;x.setTransform(dpr,0,0,dpr,0,0)};size();addEventListener('resize',size);
+ const N=Math.round(Math.min(90,W*H/9000));for(let i=0;i<N;i++)F.push({x:Math.random()*W,y:Math.random()*H,r:Math.random()*2.2+.6,s:Math.random()*.6+.35,w:Math.random()*6.28,o:Math.random()*.5+.35});
+ let last=0;const step=ts=>{if(!run)return;const dt=Math.min(50,ts-last||16)/16;last=ts;x.clearRect(0,0,W,H);
+  for(const f of F){f.y+=f.s*dt*(f.r*.45+.6);f.w+=.012*dt;f.x+=Math.sin(f.w)*.35*dt;if(f.y>H+5){f.y=-5;f.x=Math.random()*W}if(f.x>W+5)f.x=-5;if(f.x<-5)f.x=W+5;
+   x.beginPath();x.arc(f.x,f.y,f.r,0,6.283);x.fillStyle=`rgba(235,244,255,${f.o})`;x.fill()}
+  requestAnimationFrame(step)};
+ document.addEventListener('visibilitychange',()=>{run=!document.hidden;if(run){last=0;requestAnimationFrame(step)}});
+ const m=new Date(),seas=(m.getMonth()===11)||(m.getMonth()===0&&m.getDate()<=20);
+ if(!seas){c.remove();$('sky').remove();return}
+ if(!matchMedia('(prefers-reduced-motion: reduce)').matches)requestAnimationFrame(step)})();
 renderHome();
 const lock=t=>{$('lock').querySelector('p').textContent=t;$('lock').hidden=false;document.body.style.overflow='hidden'};
 if(!API)lock('Откройте приложение через бота в Telegram.');
