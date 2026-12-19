@@ -77,6 +77,7 @@
 @media (prefers-reduced-motion:reduce){.sleigh,#snow{display:none}}
 body:has(#sky) .top h1{color:#fff}body:has(#sky) .mon{background:#ffffff22}body:has(#sky) .mon button,body:has(#sky) .mon span{color:#fff}body{position:relative}
 
+.tabs,#view{position:relative;z-index:2}
 </style>
 </head>
 <body>
@@ -135,7 +136,7 @@ function umumiy(v){
   <div class="box"><h2>Сумма по дням</h2><div class="chart" id="ch"><div class="tip" id="tip"></div></div></div>
   <div class="box"><h2>По дням</h2><table><thead><tr><th>Дата</th><th class="num">Док.</th><th class="num">Сумма</th><th>Подтвердил</th><th></th></tr></thead><tbody>
   ${D.kunlar.slice().reverse().map(k=>`<tr><td>${dm(k.sana)}</td><td class="num">${k.hujjatlar}</td><td class="num">${fmt(k.jami)}</td><td class="muted">${esc(k.tasdiqlagan)}</td>
-    <td><a href="#" data-f="${k.sana}">📎 файл</a></td></tr>`).join("")}</tbody></table></div>
+    <td><a href="#" style="white-space:nowrap" data-f="${k.sana}">📎 файл</a></td></tr>`).join("")}</tbody></table></div>
   <div class="box"><h2>Excel</h2><p class="muted" style="margin:0 0 8px">По дням, не сдано, внесения и «со вчера с 0» — в одном файле.</p>
     <button class="btn" id="xl">⬇️ Скачать отчёт за ${OYLAR[M-1].toLowerCase()}</button></div>`;
   chart(); document.getElementById("xl").onclick = () => yukla(`api/excel?oy=${Y}-${String(M).padStart(2,"0")}`, `инкассация ${OYLAR[M-1]} ${Y}.xlsx`);
@@ -144,7 +145,7 @@ function umumiy(v){
 
 function chart(){
   const el = document.getElementById("ch"), tip = document.getElementById("tip");
-  const data = D.kunlik, W = 600, H = 170, P = {l:4,r:4,t:10,b:22};
+  const data = D.kunlar.map(k=>({sana:k.sana, summa:k.jami})), W = 600, H = 170, P = {l:4,r:4,t:10,b:22};
   const max = Math.max(1,...data.map(d=>d.summa)), bw = (W-P.l-P.r)/data.length;
   const bars = data.map((d,i)=>{ const h = (H-P.t-P.b)*d.summa/max, x = P.l+i*bw+1, y = H-P.b-h;
     return `<rect x="${x}" y="${y}" width="${Math.max(2,bw-2)}" height="${Math.max(0,h)}" rx="2" fill="var(--acc)"/>
