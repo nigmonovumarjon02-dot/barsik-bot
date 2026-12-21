@@ -170,13 +170,23 @@ async def sana_tanlandi(c: CallbackQuery) -> None:
 
 
 def filial_matni(r: Reja) -> str:
-    """1-xabar: reportda nechta filial bor, kechagidan nechtasi qo'shildi."""
-    if not r.kechagidan:
-        return f"📊 {r.sana:%d.%m.%Y} reportida {r.filiallar} ta filial bor."
-    return (f"📊 {r.sana:%d.%m.%Y} reportida {r.filiallar} ta filial bor ekan. "
-            f"{len(r.kechagidan)} tasi yetmadi — kechagi ({r.kechagi:%d.%m}) reportdan qo'shdim:\n"
-            + "\n".join(f"  • {t}" for t in r.kechagidan)
-            + f"\n\nUmumiy: {r.filiallar + len(r.kechagidan)} ta filial.")
+    """1-xabar: reportda nechta filial bor; kechagida bo'lib bugun yo'qlari — so'raymiz."""
+    t = f"📊 {r.sana:%d.%m.%Y} reportida {r.filiallar} ta filial bor"
+    if r.spisok:
+        t += f", siz {r.spisok} ta dedingiz" + (" ✅" if r.filiallar == r.spisok else
+                                                 f" — <b>{r.spisok - r.filiallar} ta yetmayapti</b>" if r.filiallar < r.spisok
+                                                 else f" — {r.filiallar - r.spisok} ta ko'p")
+    t += "."
+    if r.kechagidan:
+        roy = "\n".join(f"  • {x}" for x in r.kechagidan)
+        if r.kech_javob is None:
+            t += (f"\n\n❓ Kechagi ({r.kechagi:%d.%m}) filiallardan shular bugun yo'q ({len(r.kechagidan)} ta):\n{roy}\n"
+                  "<b>0 bilan qo'shilsinmi?</b>")
+        elif r.kech_javob:
+            t += f"\n\n➕ Kechagidan 0 bilan qo'shildi ({len(r.kechagidan)} ta):\n{roy}"
+        else:
+            t += f"\n\n▫️ Kechagidan qo'shilmadi ({len(r.kechagidan)} ta):\n{roy}"
+    return t
 
 
 def tasdiq_matni(r: Reja, sorov: Sorov | None = None) -> str:
@@ -191,7 +201,8 @@ def tasdiq_matni(r: Reja, sorov: Sorov | None = None) -> str:
                      f"<b>Qaysi filial ortiqcha?</b> Yozing: «Filial йук»")
         else:
             savol = (f"❗ Итого {sorov.itogo} ta bo'lishi kerak edi, lekin <b>{-farq} ta kam</b> chiqdi.\n"
-                     f"<b>Qaysi filial qo'shiladi?</b> Yozing: «DD.MM.YY Filial кушилади»")
+                     f"<b>Qaysi filial qo'shiladi?</b> Yozing: «DD.MM.YY Filial кушилади»"
+                     + (" yoki kechagilarni qo'shing." if r.kechagidan and not r.kech_javob else ""))
     parts = [
         "Siz yuborganingiz bo'yicha:\n" + filial_matni(r),
         royxat("➖ O'chirildi", r.ochiriladi),
@@ -220,12 +231,21 @@ def tasdiq_matni(r: Reja, sorov: Sorov | None = None) -> str:
 
 def tasdiq_tugmalari(r: Reja, sorov: Sorov | None = None) -> InlineKeyboardMarkup:
     _, huj, _ = r.natija_soni(kechagini_qosh=True)
-    if r.oqilmadi or (sorov and sorov.itogo and huj != sorov.itogo):   # avval javob kutamiz; baribir tasdiqlash ham mumkin
+    if r.kechagidan and r.kech_javob is None:   # avval kechagilar bo'yicha javob
         return InlineKeyboardMarkup(inline_keyboard=[[
-            InlineKeyboardButton(text=f"✅ Baribir tasdiqlayman ({huj} ta)", callback_data="ok:1")]])
-    return InlineKeyboardMarkup(inline_keyboard=[[
-        InlineKeyboardButton(text="✅ Tasdiqlayman", callback_data="ok:1"),
-        InlineKeyboardButton(text="✏️ O'zgartiramiz", callback_data="qayta")]])
+            InlineKeyboardButton(text=f"➕ Qo'shamiz ({len(r.kechagidan)} ta)", callback_data="kq:1"),
+            InlineKeyboardButton(text="➖ Qo'shmaymiz", callback_data="kq:0")]])
+    qator = []
+    if r.kechagidan:   # fikr o'zgarsa
+        qator.append([InlineKeyboardButton(
+            text="↩️ Kechagilarni olib tashlash" if r.kech_javob else f"↩️ Kechagilarni qo'shish ({len(r.kechagidan)} ta)",
+            callback_data="kq:0" if r.kech_javob else "kq:1")])
+    if r.oqilmadi or (sorov and sorov.itogo and huj != sorov.itogo):   # avval javob kutamiz; baribir tasdiqlash ham mumkin
+        qator.append([InlineKeyboardButton(text=f"✅ Baribir tasdiqlayman ({huj} ta)", callback_data="ok:1")])
+    else:
+        qator.append([InlineKeyboardButton(text="✅ Tasdiqlayman", callback_data="ok:1"),
+                      InlineKeyboardButton(text="✏️ O'zgartiramiz", callback_data="qayta")])
+    return InlineKeyboardMarkup(inline_keyboard=qator)
 
 
 @dp.message(F.text & ~F.text.startswith("/"))
@@ -296,9 +316,19 @@ async def _tahlil(uid: int, chat_id: int, kut: float = 3.0) -> None:
             await bot.edit_message_reply_markup(chat_id=chat_id, message_id=s["msg"], reply_markup=None)
         except Exception:
             pass
-    s["reja"] = reja
+    eski = s.get("reja")
+    if eski is not None and eski.sana == reja.sana:   # oldin tanlangan takliflar saqlanadi
+        if eski.kech_javob is not None and set(eski.kechagidan) == set(reja.kechagidan):
+            reja.kech_javob = eski.kech_javob
+            reja.kech_tanlangan = list(reja.kechagidan) if reja.kech_javob else []
+    s["reja"], s["sorov"] = reja, sorov
     s["yomon"] = {q for q, _ in reja.oqilmadi}
-    # Ko'rib chiqish uchun tayyor fayl
+    await _korsat(s, chat_id)
+
+
+async def _korsat(s: dict, chat_id: int) -> None:
+    """Ko'rib chiqish fayli + tasdiq xabari (eskilarini o'chirib, yangisini yuboradi)."""
+    reja, sorov = s["reja"], s.get("sorov")
     out = Path(tempfile.mkdtemp(prefix="inkassa_out_"))
     try:
         n = yakunla(reja, out, kechagini_qosh=True)
@@ -306,17 +336,32 @@ async def _tahlil(uid: int, chat_id: int, kut: float = 3.0) -> None:
         s["natija"] = n
     finally:
         shutil.rmtree(out, ignore_errors=True)
-    if s.get("doc_msg"):  # eski ko'rib chiqish faylini o'chiramiz
-        try:
-            await bot.delete_message(chat_id, s["doc_msg"])
-        except Exception:
-            pass
+    for k in ("doc_msg", "msg"):
+        if s.get(k):
+            try:
+                await bot.delete_message(chat_id, s[k])
+            except Exception:
+                pass
+            s[k] = None
     dm = await bot.send_document(chat_id, BufferedInputFile(s["fayl"][1], filename=s["fayl"][0]),
                                  caption="📎 Faylni ochib ko'rib chiqing 👇")
     s["doc_msg"] = getattr(dm, "message_id", None)
     msg = await bot.send_message(chat_id, tasdiq_matni(reja, sorov), reply_markup=tasdiq_tugmalari(reja, sorov),
                                  parse_mode="HTML")
     s["msg"] = msg.message_id
+
+
+@dp.callback_query(F.data.startswith("kq:"))
+async def kech_tanla(c: CallbackQuery) -> None:
+    s = sessiya.get(c.from_user.id)
+    if not s or not s.get("reja"):
+        await c.answer("Sessiya eskirgan, sanani qayta tanlang.", show_alert=True)
+        return
+    r = s["reja"]
+    r.kech_javob = c.data == "kq:1"
+    r.kech_tanlangan = list(r.kechagidan) if r.kech_javob else []
+    await c.answer("Qo'shildi ✅" if r.kech_javob else "Qo'shilmadi")
+    await _korsat(s, c.message.chat.id)
 
 
 @dp.callback_query(F.data == "qayta")
@@ -338,6 +383,9 @@ async def tasdiq(c: CallbackQuery) -> None:
     s = sessiya.get(c.from_user.id)
     if not s or not s.get("fayl"):
         await c.answer("Sessiya eskirgan, /start bosing.", show_alert=True)
+        return
+    if s.get("reja") is not None and s["reja"].kechagidan and s["reja"].kech_javob is None:
+        await c.answer("Avval kechagi filiallar bo'yicha javob bering.", show_alert=True)
         return
     await c.message.edit_reply_markup(reply_markup=None)
     n, (nom, data) = s["natija"], s["fayl"]

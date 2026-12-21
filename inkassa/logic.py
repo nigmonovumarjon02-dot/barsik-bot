@@ -207,7 +207,7 @@ class Reja:
     rows: list[list]                       # doimiy qoidalardan keyingi bugungi qatorlar
     filiallar: int                         # shu kundagi filiallar soni
     kechagi: date
-    kechagidan: list[str]                  # kechagida bor, bugun yo'q -> 0 bilan qo'shiladi
+    kechagidan: list[str]                  # kechagida bor, bugun yo'q -> faqat TAKLIF (o'zi qo'shmaydi)
     ochiriladi: list[str]                  # inkassator "йук" deganlari
     qoshiladi: list[list]                  # [sana, tochka, firma, schet, summa]
     ogohlantirish: list[str]
@@ -218,10 +218,14 @@ class Reja:
     yangi: list[str] = field(default_factory=list)               # bugun bor, kechagi reportda yo'q
     oqilmadi: list[tuple] = field(default_factory=list)          # (asl qator, sabab) — qayta yuborish kerak
     taxmin: list[str] = field(default_factory=list)              # «Центробанк» -> W212 S Центрбанк
+    kech_tanlangan: list[str] = field(default_factory=list)      # inkassator «Qo'shamiz» desa -> 0 bilan
+    kech_javob: bool | None = None                               # None — hali so'ralmadi/javob yo'q
+    spisok: int | None = None                                    # inkassator aytgan filial soni
 
     def natija_soni(self, kechagini_qosh: bool = True) -> tuple[int, int, int]:
         """(filiallar, hujjatlar, summa) — tasdiqlansa nima chiqadi."""
-        fil = self.filiallar + (len(self.kechagidan) if kechagini_qosh else 0) - len(self.ochiriladi)
+        kech = [t for t in self.kech_tanlangan if t not in self.ochiriladi] if kechagini_qosh else []
+        fil = self.filiallar + len(kech) - len(self.ochiriladi)
         summa = sum(r[4] for r in self.rows if r[1] not in self.ochiriladi) + sum(r[4] for r in self.qoshiladi)
         return fil, fil + len(self.qoshiladi), summa
 
@@ -333,7 +337,7 @@ def tayyorla(sorov: Sorov, reports: Path) -> Reja:
 
     vnesenie = [v for v in vn_bugun if v[0] not in ochir] + vnesenie
     return Reja(d, rows, filiallar_soni(rows), kechagi, kechagidan, ochir, qosh, ogoh, firma, schet, doimiy,
-                vnesenie, yangi, oqilmadi, taxmin)
+                vnesenie, yangi, oqilmadi, taxmin, spisok=sorov.spisok)
 
 
 def yakunla(reja: Reja, chiqish: Path, kechagini_qosh: bool = True) -> Natija:
@@ -346,7 +350,7 @@ def yakunla(reja: Reja, chiqish: Path, kechagini_qosh: bool = True) -> Natija:
     pastki = [list(r) for r in reja.doimiy_qoshilgan if r[1] not in reja.ochiriladi]
     izoh = []
     if kechagini_qosh:
-        for t in reja.kechagidan:
+        for t in reja.kech_tanlangan:
             if t not in reja.ochiriladi:
                 pastki.append([sana_s, t, reja.firma, reja.schet, 0])
                 izoh.append(f"Kechagidan 0 bilan qo'shildi: {t}")
@@ -369,6 +373,8 @@ def yig(sorov: Sorov, reports: Path, chiqish: Path) -> Natija:
     """Bir qadamda: kechagidan qo'shish faqat spisok soni kam bo'lsa (inkassator aytgan son bilan)."""
     reja = tayyorla(sorov, reports)
     qosh = bool(sorov.spisok and reja.filiallar < sorov.spisok)
+    if qosh:
+        reja.kech_tanlangan = list(reja.kechagidan)
     n = yakunla(reja, chiqish, kechagini_qosh=qosh)
     if sorov.spisok and reja.filiallar + (len(reja.kechagidan) if qosh else 0) != sorov.spisok:
         n.ogohlantirish.append(f"Spisokda {reja.filiallar} ta filial, inkassator {sorov.spisok} ta dedi.")
