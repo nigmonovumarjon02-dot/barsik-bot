@@ -8,6 +8,7 @@ Reportlar: Safia Finance'dan Telegram Business orqali yoki egasi forward qilsa.
 from __future__ import annotations
 
 import asyncio
+import html
 import io
 import logging
 import os
@@ -199,8 +200,15 @@ def tasdiq_matni(r: Reja, sorov: Sorov | None = None) -> str:
         f"Umumiy: {fil} ta filial + {len(r.qoshiladi)} ta qo'shilgan = <b>{huj} ta hujjat</b>\n"
         f"Jami: <b>{fmt(summa)} so'm</b>",
     ]
+    if r.taxmin:
+        parts.append("ℹ️ Shunday tushundim:\n" + "\n".join(f"  • {x}" for x in r.taxmin))
     if ogoh:
         parts.append("⚠️ " + "\n⚠️ ".join(ogoh))
+    if r.oqilmadi:
+        parts.append(f"❗ <b>O'qilmadi ({len(r.oqilmadi)})</b> — to'g'rilab qayta yuboring:\n"
+                     + "\n".join(f"  • <code>{html.escape(q)}</code> — {html.escape(sb)}" for q, sb in r.oqilmadi)
+                     + "\n\nMasalan: «Сингапурский йук» yoki «18.12.26 Центрбанк кушилади»")
+        return "\n\n".join(p for p in parts if p)
     if savol:
         parts.append(savol)
     else:
@@ -212,7 +220,7 @@ def tasdiq_matni(r: Reja, sorov: Sorov | None = None) -> str:
 
 def tasdiq_tugmalari(r: Reja, sorov: Sorov | None = None) -> InlineKeyboardMarkup:
     _, huj, _ = r.natija_soni(kechagini_qosh=True)
-    if sorov and sorov.itogo and huj != sorov.itogo:   # avval javob kutamiz; baribir tasdiqlash ham mumkin
+    if r.oqilmadi or (sorov and sorov.itogo and huj != sorov.itogo):   # avval javob kutamiz; baribir tasdiqlash ham mumkin
         return InlineKeyboardMarkup(inline_keyboard=[[
             InlineKeyboardButton(text=f"✅ Baribir tasdiqlayman ({huj} ta)", callback_data="ok:1")]])
     return InlineKeyboardMarkup(inline_keyboard=[[
@@ -245,6 +253,10 @@ async def xabar(m: Message) -> None:
         return
     # Inkassator odatda bir nechta xabar yozadi (yoki forward qilinadi) — hammasini yig'ib, 3 soniya jim
     # turgach birga o'qiymiz. Tasdiqdan oldin yana xabar kelsa, u ham qo'shiladi va hisob yangilanadi.
+    yomon = s.get("yomon") or set()
+    if yomon:  # oldin o'qilmagan qatorlar o'rniga to'g'rilangani keladi — eskisini olib tashlaymiz
+        s["matn"] = ["\n".join(q for q in t.splitlines() if q.strip() not in yomon) for t in s["matn"]]
+        s["yomon"] = set()
     s["matn"].append(m.text)
     if s.get("task"):
         s["task"].cancel()
@@ -265,7 +277,7 @@ async def _tahlil(uid: int, chat_id: int, kut: float = 3.0) -> None:
         parse_xabar(t, sorov)
     yozilgan_sana, sorov.sana = sorov.sana, s["sana"]
     hech_narsa = any(re.fullmatch(r"\s*(йук|йўқ|yo'?q|нет)\s*", t.lower()) for t in s["matn"])
-    if not sorov.yoq and not sorov.qoshish and not hech_narsa:
+    if not sorov.yoq and not sorov.qoshish and not sorov.oqilmadi and not hech_narsa:
         await bot.send_message(chat_id, "Tushunmadim 🤔 Har bir qatorda «... йук» yoki «DD.MM.YY ... кушилади» bo'lsin.")
         s["matn"] = []
         return
@@ -285,6 +297,7 @@ async def _tahlil(uid: int, chat_id: int, kut: float = 3.0) -> None:
         except Exception:
             pass
     s["reja"] = reja
+    s["yomon"] = {q for q, _ in reja.oqilmadi}
     # Ko'rib chiqish uchun tayyor fayl
     out = Path(tempfile.mkdtemp(prefix="inkassa_out_"))
     try:

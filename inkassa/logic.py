@@ -63,7 +63,14 @@ def find_branch(name: str, tochkalar: list[str]) -> list[str]:
     if bosh:
         return bosh
     soz = [t for t in tochkalar if re.search(r"(^| )" + re.escape(n) + r"( |$)", toza(t))]
-    return soz
+    if soz:
+        return soz
+    # 1-2 harf xato yozilgan bo'lsa (Центробанк -> Центрбанк): eng o'xshash bitta filial
+    import difflib
+    baho = sorted(((difflib.SequenceMatcher(None, n, toza(t)).ratio(), t) for t in tochkalar), reverse=True)
+    if baho and baho[0][0] >= 0.85 and (len(baho) == 1 or baho[0][0] - baho[1][0] >= 0.08):
+        return [baho[0][1]]
+    return []
 
 
 # ---------------------------------------------------------------- inkassator xabari
@@ -74,29 +81,37 @@ class Sorov:
     yoq: list[str] = field(default_factory=list)
     qoshish: list[tuple[date, str, int | None]] = field(default_factory=list)
     itogo: int | None = None
+    yoq_qator: list[str] = field(default_factory=list)       # yoq[i] qaysi qatordan olingan
+    qoshish_qator: list[str] = field(default_factory=list)   # qoshish[i] qaysi qatordan olingan
+    oqilmadi: list[str] = field(default_factory=list)        # tushunilmagan qatorlar
 
     def tayyor(self) -> bool:
         return self.sana is not None and self.itogo is not None
 
 
 def _sana(s: str) -> date:
-    d, m, y = re.split(r"[.,/-]", s.strip())
-    y = int(y) + (2000 if len(y) == 2 else 0)
-    return date(y, int(m), int(d))
+    q = [x for x in re.split(r"[.,/-]+", s.strip()) if x]
+    d, m = int(q[0]), int(q[1])
+    if len(q) > 2:
+        y = int(q[2]) + (2000 if len(q[2]) == 2 else 0)
+        return date(y, m, d)
+    bugun = date.today()                      # yil yozilmagan: joriy yil (kelajak bo'lsa — o'tgan yil)
+    r = date(bugun.year, m, d)
+    return r if r <= bugun + timedelta(days=1) else date(bugun.year - 1, m, d)
 
 
-SANA_RE = r"(\d{1,2}[.,/-]\d{1,2}[.,/-]\d{2,4})"   # 14.12.26, 14,12,26, 14/12/2026, 14-12-26
+SANA_RE = r"(\d{1,2}[.,/-]+\d{1,2}(?:[.,/-]+\d{2,4})?)"   # 14.12.26, 14,12,26, 20,.12.2026, 18.12
 
 
 def parse_xabar(matn: str, sorov: Sorov | None = None) -> Sorov:
     """Inkassatorning bir yoki bir nechta xabarini o'qiydi (ketma-ket chaqirsa bo'ladi)."""
     s = sorov or Sorov()
-    for line in matn.splitlines():
-        line = line.strip()
+    for xom in matn.splitlines():
+        line = re.sub(r"^[\s•·●▪►>*\-–—]+", "", xom).strip()   # «• W063 ... йук» -> «W063 ... йук»
         if not line:
             continue
         low = norm(line)
-        if re.fullmatch(SANA_RE, line):
+        if re.fullmatch(SANA_RE + r"\.?", line):
             s.sana = _sana(line)
             continue
         m = re.search(r"(\d+)\s*та\s*филиал", low)
@@ -107,16 +122,22 @@ def parse_xabar(matn: str, sorov: Sorov | None = None) -> Sorov:
         if m:
             s.itogo = int(m.group(1))
             continue
-        m = re.match(r"^(.+?)\s+(иук|иок|yoq|yuq|нет)\.?$", low)
+        m = re.match(r"^(.+?)\s+(иук|иок|yoq|yuq|нет)[.!]?$", low)
         if m:
             nom = line[: len(line) - len(line.split()[-1])].strip()
             nom = re.sub(r"^" + SANA_RE + r"\s+", "", nom)   # «14.12.26 Фестиваль йук» -> «Фестиваль»
             s.yoq.append(nom)
+            s.yoq_qator.append(xom.strip())
             continue
-        m = re.match(SANA_RE + r"\s+(.+?)\s+(кушилади|кушилсин|qoshiladi|qo'shiladi)\.?$", line, flags=re.I) \
-            or re.match(SANA_RE + r"\s+(.+?)\s+(кушилади|кушилсин)\.?$", low)
+        m = re.match(SANA_RE + r"\s+(.+?)\s+(кушилади|кушилсин|qoshiladi|qo'shiladi)[.!]?$", line, flags=re.I) \
+            or re.match(SANA_RE + r"\s+(.+?)\s+(кушилади|кушилсин)[.!]?$", low)
         if m:
-            d, rest = _sana(m.group(1)), m.group(2).strip()
+            try:
+                d = _sana(m.group(1))
+            except ValueError:
+                s.oqilmadi.append(xom.strip())
+                continue
+            rest = m.group(2).strip()
             sm = re.search(r"\s([-−–]?\s?\d[\d.\s,]*\d|[-−–]?\d)$", rest)
             summa = None
             if sm and len(re.sub(r"\D", "", sm.group(1))) >= 4:
@@ -125,6 +146,11 @@ def parse_xabar(matn: str, sorov: Sorov | None = None) -> Sorov:
                     summa = -summa
                 rest = rest[: sm.start()].strip()
             s.qoshish.append((d, rest, summa))
+            s.qoshish_qator.append(xom.strip())
+            continue
+        # Hech biriga mos kelmadi: filial/sana/йук/кушилади bor bo'lsa — «o'qilmadi», salomlashish bo'lsa — e'tiborsiz
+        if re.search(r"\bW\d+|иук|иок|кушил|qoshil|" + SANA_RE, low):
+            s.oqilmadi.append(xom.strip())
     return s
 
 
@@ -190,6 +216,8 @@ class Reja:
     doimiy_qoshilgan: list[list] = field(default_factory=list)   # reportda yo'q, biz 0 bilan qo'shganlar
     vnesenie: list[tuple] = field(default_factory=list)          # (tochka, sana, vnesenie, eski, yangi)
     yangi: list[str] = field(default_factory=list)               # bugun bor, kechagi reportda yo'q
+    oqilmadi: list[tuple] = field(default_factory=list)          # (asl qator, sabab) — qayta yuborish kerak
+    taxmin: list[str] = field(default_factory=list)              # «Центробанк» -> W212 S Центрбанк
 
     def natija_soni(self, kechagini_qosh: bool = True) -> tuple[int, int, int]:
         """(filiallar, hujjatlar, summa) — tasdiqlansa nima chiqadi."""
@@ -265,26 +293,37 @@ def tayyorla(sorov: Sorov, reports: Path) -> Reja:
 
     hammasi = sorted({r[1] for r in rows} | set(kechagidan))
     ochir: list[str] = []
-    for nom in sorov.yoq:
+    oqilmadi: list[tuple] = [(q, "tushunilmadi") for q in sorov.oqilmadi]
+    taxmin: list[str] = []
+
+    def eslat(nom: str, t: str) -> None:
+        if not re.match(r"^\s*W\d+", nom) and norm(nom) != norm(name_part(t)):
+            taxmin.append(f"«{nom}» → {t}")
+
+    for i, nom in enumerate(sorov.yoq):
+        xom = sorov.yoq_qator[i] if i < len(sorov.yoq_qator) else f"{nom} йук"
         top = find_branch(nom, hammasi)
         if len(top) != 1:
-            ogoh.append(f"'{nom} йук' — filial {'topilmadi' if not top else 'aniq emas: ' + ', '.join(top)}.")
+            oqilmadi.append((xom, "filial topilmadi" if not top else "aniq emas: " + ", ".join(top)))
         elif top[0] not in ochir:
             ochir.append(top[0])
+            eslat(nom, top[0])
 
     qosh: list[list] = []
-    for qd, nom, summa in sorov.qoshish:
+    for i, (qd, nom, summa) in enumerate(sorov.qoshish):
+        xom = sorov.qoshish_qator[i] if i < len(sorov.qoshish_qator) else f"{qd:%d.%m} {nom} кушилади"
         qp = report_path(reports, qd)
         vn_q: list[tuple] = []
         manba = load_report(qp, vn_q) if qp.exists() else []
         top = find_branch(nom, sorted({r[1] for r in manba} | {r[1] for r in bugun}))
         if len(top) != 1:
-            ogoh.append(f"'{qd:%d.%m} {nom} кушилади' — filial {'topilmadi' if not top else 'aniq emas'}.")
+            oqilmadi.append((xom, "filial topilmadi" if not top else "aniq emas: " + ", ".join(top)))
             continue
         t = top[0]
+        eslat(nom, t)
         if summa is None:
             if not manba:
-                ogoh.append(f"{t}: {qp.name} yo'q, summani olib bo'lmadi.")
+                oqilmadi.append((xom, f"{qd:%d.%m} reporti botda yo'q — summani yozib yuboring"))
                 continue
             summa = sum(r[4] for r in manba if r[1] == t)
             vnesenie += [v for v in vn_q if v[0] == t]
@@ -294,7 +333,7 @@ def tayyorla(sorov: Sorov, reports: Path) -> Reja:
 
     vnesenie = [v for v in vn_bugun if v[0] not in ochir] + vnesenie
     return Reja(d, rows, filiallar_soni(rows), kechagi, kechagidan, ochir, qosh, ogoh, firma, schet, doimiy,
-                vnesenie, yangi)
+                vnesenie, yangi, oqilmadi, taxmin)
 
 
 def yakunla(reja: Reja, chiqish: Path, kechagini_qosh: bool = True) -> Natija:
