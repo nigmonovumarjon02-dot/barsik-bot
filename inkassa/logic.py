@@ -80,12 +80,12 @@ class Sorov:
 
 
 def _sana(s: str) -> date:
-    d, m, y = s.split(".")
+    d, m, y = re.split(r"[.,/-]", s.strip())
     y = int(y) + (2000 if len(y) == 2 else 0)
     return date(y, int(m), int(d))
 
 
-SANA_RE = r"(\d{1,2}\.\d{1,2}\.\d{2,4})"
+SANA_RE = r"(\d{1,2}[.,/-]\d{1,2}[.,/-]\d{2,4})"   # 14.12.26, 14,12,26, 14/12/2026, 14-12-26
 
 
 def parse_xabar(matn: str, sorov: Sorov | None = None) -> Sorov:
