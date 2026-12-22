@@ -172,10 +172,14 @@ async def sana_tanlandi(c: CallbackQuery) -> None:
 def filial_matni(r: Reja) -> str:
     """1-xabar: reportda nechta filial bor; kechagida bo'lib bugun yo'qlari — so'raymiz."""
     t = f"📊 {r.sana:%d.%m.%Y} reportida {r.filiallar} ta filial bor"
-    if r.spisok:
+    # «siz N ta dedingiz — yetmayapti» faqat kechagilar bo'yicha savol turganda (qaror uchun yordam).
+    # Javob berilgach yoki savol bo'lmasa chiqmaydi — yakuniy tekshiruv «Итог» qatorida.
+    if r.spisok and r.kechagidan and r.kech_javob is None:
         t += f", siz {r.spisok} ta dedingiz" + (" ✅" if r.filiallar == r.spisok else
                                                  f" — <b>{r.spisok - r.filiallar} ta yetmayapti</b>" if r.filiallar < r.spisok
                                                  else f" — {r.filiallar - r.spisok} ta ko'p")
+    elif r.kech_javob and r.kech_tanlangan:
+        t += f" + {len(r.kech_tanlangan)} ta kechagidan = {r.filiallar + len(r.kech_tanlangan)} ta"
     t += "."
     if r.kechagidan:
         roy = "\n".join(f"  • {x}" for x in r.kechagidan)
