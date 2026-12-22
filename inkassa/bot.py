@@ -193,7 +193,7 @@ def filial_matni(r: Reja) -> str:
     return t
 
 
-def tasdiq_matni(r: Reja, sorov: Sorov | None = None) -> str:
+def tasdiq_matni(r: Reja, sorov: Sorov | None = None, tasdiqlandi: bool = False) -> str:
     """2-xabar: inkassator yuborgani bo'yicha nima o'chirildi / qo'shildi, natija, tasdiq."""
     fil, huj, summa = r.natija_soni(kechagini_qosh=True)
     ogoh = list(r.ogohlantirish)
@@ -219,6 +219,13 @@ def tasdiq_matni(r: Reja, sorov: Sorov | None = None) -> str:
         parts.append("ℹ️ Shunday tushundim:\n" + "\n".join(f"  • {x}" for x in r.taxmin))
     if ogoh:
         parts.append("⚠️ " + "\n⚠️ ".join(ogoh))
+    if tasdiqlandi:   # tasdiqdan keyin savollar o'rniga yakuniy holat
+        if sorov and sorov.itogo and huj != sorov.itogo:
+            parts.append(f"⚠️ Итого {sorov.itogo} ta edi, {huj} ta bilan tasdiqlandi.")
+        elif sorov and sorov.itogo:
+            parts.append(f"✅ Итог to'g'ri: {huj} ta.")
+        parts.append("✅ <b>Tasdiqlandi</b>")
+        return "\n\n".join(p for p in parts if p)
     if r.oqilmadi:
         parts.append(f"❗ <b>O'qilmadi ({len(r.oqilmadi)})</b> — to'g'rilab qayta yuboring:\n"
                      + "\n".join(f"  • <code>{html.escape(q)}</code> — {html.escape(sb)}" for q, sb in r.oqilmadi)
@@ -392,7 +399,11 @@ async def tasdiq(c: CallbackQuery) -> None:
     if s.get("reja") is not None and s["reja"].kechagidan and s["reja"].kech_javob is None:
         await c.answer("Avval kechagi filiallar bo'yicha javob bering.", show_alert=True)
         return
-    await c.message.edit_reply_markup(reply_markup=None)
+    try:   # «Tasdiqlaysizmi?» o'rniga «✅ Tasdiqlandi»
+        await c.message.edit_text(tasdiq_matni(s["reja"], s.get("sorov"), tasdiqlandi=True),
+                                  parse_mode="HTML", reply_markup=None)
+    except Exception:
+        await c.message.edit_reply_markup(reply_markup=None)
     n, (nom, data) = s["natija"], s["fayl"]
     try:  # statistika uchun saqlaymiz (xato bo'lsa ham tasdiq to'xtamaydi)
         n.fayl = _BytesFayl(nom, data)

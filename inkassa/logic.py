@@ -351,8 +351,6 @@ def tayyorla(sorov: Sorov, reports: Path) -> Reja:
                 continue
             summa = sum(r[4] for r in manba if r[1] == t)
             vnesenie += [v for v in vn_q if v[0] == t]
-            if summa == 0:
-                ogoh.append(f"{t}: {qd:%d.%m} reportida summasi 0.")
         qosh.append([f"{qd:%d.%m.%Y}", t, firma, schet, summa])
 
     vnesenie = [v for v in vn_bugun if v[0] not in ochir] + vnesenie
