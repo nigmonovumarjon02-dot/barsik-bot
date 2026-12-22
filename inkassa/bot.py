@@ -303,6 +303,7 @@ async def _tahlil(uid: int, chat_id: int, kut: float = 3.0) -> None:
         return
     papka = store.dump_reports(s["sana"])
     try:
+        store.yopiq_yukla()
         reja = tayyorla(sorov, papka)
     except Xato as e:
         await bot.send_message(chat_id, f"⏳ {e}")
@@ -464,7 +465,8 @@ async def holat(m: Message) -> None:
     odam = [f"{belgi[u.holat]} {u.ism} {('+' + u.tel.lstrip('+')) if u.tel else ''} — id {u.tg_id}"
             for u in store.users()]
     await m.answer(f"Reportlar: {sanalar}\n\nFoydalanuvchilar:\n" + ("\n".join(odam) or "yo'q") +
-                   "\n\nRuxsatni bekor qilish: /olib <id>\nRuxsat berish: /ruxsat <id>")
+                   "\n\nRuxsatni bekor qilish: /olib <id>\nRuxsat berish: /ruxsat <id>"
+                   "\nVaqtincha yopiq filiallar: /yopiq")
 
 
 @dp.message(Command("ruxsat", "olib"))
@@ -479,6 +481,50 @@ async def ruxsat_buyruq(m: Message) -> None:
         if ber:
             await bot.send_message(i, "✅ Sizga ruxsat berildi! /start bosing.")
     await m.answer(("Ruxsat berildi: " if ber else "Ruxsat bekor qilindi: ") + (", ".join(map(str, ids)) or "—"))
+
+
+@dp.message(Command("yopiq", "ochiq"))
+async def yopiq_buyruq(m: Message) -> None:
+    """/yopiq — ro'yxat; /yopiq Инха, Гёте 17.01.2027 — qo'shish; /ochiq Инха — olib tashlash."""
+    if m.from_user.id != owner_id():
+        return
+    from datetime import date as _date
+    from . import logic
+    royxat = store.yopiq_yukla()
+    matn = re.sub(r"^/\w+(@\w+)?", "", m.text or "").strip()
+    ochish = (m.text or "").startswith("/ochiq")
+    if matn:
+        sm = re.search(logic.SANA_RE + r"\s*$", matn)
+        ochiladi = logic._sana(sm.group(1)) if sm else None
+        nomlar = [x.strip() for x in re.split(r"[,\n;]+", matn[: sm.start()] if sm else matn) if x.strip()]
+        if not ochish and not ochiladi:
+            await m.answer("Sanani ham yozing: /yopiq Инха, Гёте 17.01.2027 (shu sanadan yana ochiladi)")
+            return
+        dates = store.report_dates(1)
+        papka = store.dump_reports(dates[0]) if dates else None
+        try:
+            hamma = sorted({r[1] for f in (papka.glob("report_*.xlsx") if papka else []) for r in logic.load_report(f)})
+        finally:
+            if papka:
+                shutil.rmtree(papka, ignore_errors=True)
+        topilmadi = []
+        for n in nomlar:
+            top = logic.find_branch(n, hamma)
+            kod = logic.code(top[0]) if len(top) == 1 else (n.upper() if re.fullmatch(r"[Ww]\d+", n) else None)
+            if not kod:
+                topilmadi.append(n)
+            elif ochish:
+                royxat.pop(kod, None)
+            else:
+                royxat[kod] = ochiladi
+        store.yopiq_saqla(royxat)
+        if topilmadi:
+            await m.answer("Topilmadi: " + ", ".join(topilmadi))
+    bugun = _date.today()
+    qator = [f"• {k} — {d:%d.%m.%Y} dan ochiladi" + ("" if bugun < d else " (muddati o'tdi)")
+             for k, d in sorted(royxat.items(), key=lambda x: x[1])]
+    await m.answer("🔒 Vaqtincha yopiq filiallar:\n" + ("\n".join(qator) or "yo'q") +
+                   "\n\nQo'shish: /yopiq Инха, Гёте 17.01.2027\nOlib tashlash: /ochiq Инха")
 
 
 class _BytesFayl:

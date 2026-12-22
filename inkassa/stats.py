@@ -10,7 +10,7 @@ import openpyxl
 from openpyxl.styles import Alignment, Font, PatternFill
 
 from . import store
-from .logic import DOIMIY_OLIB_TASHLASH
+from .logic import DOIMIY_OLIB_TASHLASH, VAQTINCHA_YOPIQ, yopiq_kodlar
 
 
 
@@ -19,6 +19,7 @@ def oy_chegara(yil: int, oy: int) -> tuple[date, date]:
 
 
 def oylik(yil: int, oy: int) -> dict:
+    store.yopiq_yukla()
     boshi, oxiri = oy_chegara(yil, oy)
     kunlar = store.kunlar(boshi, oxiri)
     tasdiq = {k.sana for k in kunlar}
@@ -72,7 +73,10 @@ def oylik(yil: int, oy: int) -> dict:
         for kod in sorted({k for (k, dd) in pul_bor if dd == kecha}):
             if (kod, d) in pul_bor or kod in DOIMIY_OLIB_TASHLASH:
                 continue
-            sabab = "инкассатор написал «йук»" if (kod, d) in ochirilgan else "нет в отчёте"
+            if kod in yopiq_kodlar(d):
+                sabab = f"временно закрыт до {VAQTINCHA_YOPIQ[kod]:%d.%m}"
+            else:
+                sabab = "инкассатор написал «йук»" if (kod, d) in ochirilgan else "нет в отчёте"
             qarzdor.append({"kod": kod, "tochka": nomlar.get(kod, kod), "sana": d.isoformat(),
                             "kun_otdi": (oxirgi - d).days if oxirgi else 0, "sabab": sabab})
 

@@ -58,6 +58,23 @@ def set_meta(key: str, value: str) -> None:
         s.add(m)
 
 
+def yopiq_yukla() -> dict:
+    """Vaqtincha yopiq filiallarni bazadan logic.VAQTINCHA_YOPIQ ga yuklaydi (bazada yo'q bo'lsa — standart)."""
+    from . import logic
+    v = get_meta("yopiq")
+    if v:
+        logic.VAQTINCHA_YOPIQ.clear()
+        for qism in v.split(","):
+            if ":" in qism:
+                k, d = qism.split(":")
+                logic.VAQTINCHA_YOPIQ[k] = date.fromisoformat(d)
+    return logic.VAQTINCHA_YOPIQ
+
+
+def yopiq_saqla(royxat: dict) -> None:
+    set_meta("yopiq", ",".join(f"{k}:{d.isoformat()}" for k, d in sorted(royxat.items())) or "-")
+
+
 # ---------------------------------------------------------------- reportlar
 def save_report(sana: date, data: bytes) -> None:
     with Session(engine) as s, s.begin():

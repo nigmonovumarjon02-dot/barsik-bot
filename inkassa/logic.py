@@ -24,6 +24,20 @@ from openpyxl.styles import Alignment, Border, Font, PatternFill, Side
 from openpyxl.styles.differential import DifferentialStyle
 
 DOIMIY_OLIB_TASHLASH = {"W052", "W069", "W088", "W218", "W227", "W777"}
+
+# Vaqtincha yopiq filiallar: kod -> qaysi sanadan yana ochiladi. Shu sanagacha bot ularni
+# "kechagidan qo'shilsinmi" deb so'ramaydi, statistikada «Не сдано» ga chiqarmaydi,
+# inkassator «... йук» deb yozsa — jim qabul qiladi. Egasi /yopiq, /ochiq bilan o'zgartiradi.
+VAQTINCHA_YOPIQ: dict[str, date] = {
+    "W055": date(2027, 1, 17),   # Инха
+    "W053": date(2027, 1, 17),   # Гёте
+    "W063": date(2027, 1, 17),   # Сингапурский
+    "W086": date(2027, 1, 17),   # МГИМО
+}
+
+
+def yopiq_kodlar(d: date) -> set[str]:
+    return {k for k, ochiladi in VAQTINCHA_YOPIQ.items() if d < ochiladi}
 DOIMIY_QOSHISH = {"W124": "W124 S Сити Молл экс"}
 
 
@@ -284,12 +298,16 @@ def tayyorla(sorov: Sorov, reports: Path) -> Reja:
     kp = report_path(reports, kechagi)
     kechagidan: list[str] = []
     yangi: list[str] = []
+    yopiq = yopiq_kodlar(d)
+    yopiq_nomlar: set[str] = set()          # kechagi reportda bor, hozir vaqtincha yopiq
     if kp.exists():
         bor = {code(r[1]) for r in rows}
         kecha_kod = {code(r[1]) for r in load_report(kp)}
         yangi = sorted({r[1] for r in rows if code(r[1]) not in kecha_kod and code(r[1]) not in DOIMIY_QOSHISH})
         for t in sorted({r[1] for r in load_report(kp)}):
-            if code(t) not in bor and code(t) not in DOIMIY_OLIB_TASHLASH:
+            if code(t) in yopiq:
+                yopiq_nomlar.add(t)
+            elif code(t) not in bor and code(t) not in DOIMIY_OLIB_TASHLASH:
                 kechagidan.append(t)
                 bor.add(code(t))
     else:
@@ -306,9 +324,11 @@ def tayyorla(sorov: Sorov, reports: Path) -> Reja:
 
     for i, nom in enumerate(sorov.yoq):
         xom = sorov.yoq_qator[i] if i < len(sorov.yoq_qator) else f"{nom} йук"
-        top = find_branch(nom, hammasi)
+        top = find_branch(nom, hammasi) or find_branch(nom, sorted(yopiq_nomlar))
         if len(top) != 1:
             oqilmadi.append((xom, "filial topilmadi" if not top else "aniq emas: " + ", ".join(top)))
+        elif top[0] in yopiq_nomlar and top[0] not in {r[1] for r in rows}:
+            pass   # vaqtincha yopiq va bugun reportda ham yo'q — «йук» ni jim qabul qilamiz
         elif top[0] not in ochir:
             ochir.append(top[0])
             eslat(nom, top[0])
