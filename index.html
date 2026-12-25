@@ -319,7 +319,9 @@ nav button[hidden]{display:none}nav[hidden]{display:none}body.nonav .page{paddin
   <div id="vMy" hidden>
     <button class="back" data-back>‹ Разделы</button>
     <h2 class="ph">Мой словарь</h2>
-    <p class="hint">Слова из вашего списка (151–345) и пары глаголов. Учите по частям: сначала карточки, потом тест.</p>
+    <p class="hint">Ваши темы, слова 151–345 и пары глаголов. Учите по частям: сначала карточки, потом тест.</p>
+    <h2 class="sec">Мои темы</h2>
+    <div class="cases" id="myT"></div>
     <h2 class="sec">Слова и фразы</h2>
     <div class="cases" id="myW"></div>
     <h2 class="sec">Пары глаголов</h2>
@@ -370,7 +372,33 @@ const TAGRU={'hozir':'сейчас','hozir, har doim':'сейчас / всегд
 for(let i=0;i*VPER<PR.length;i++){const k='v'+i,ps=PR.slice(i*VPER,(i+1)*VPER),ws=[];
   ps.forEach(p=>p.f.forEach((f,j)=>ws.push({id:'v_'+p.n+'_'+j,set:k,ru:f[0],uz:f[1],g:p.v+' · '+(TAGRU[f[2]]||f[2]),e:[[f[0],f[2]]]})));
   MYV.push(k);SETS[k]={k,title:'Пары '+ps[0].n+'–'+ps[ps.length-1].n,desc:ps.slice(0,3).map(p=>p.v.split(' / ')[0]).join(', ')+'…',words:ws}}
-const MYALL=[].concat(...MYW.map(k=>SETS[k].words),...MYV.map(k=>SETS[k].words));
+const MYT=[];[{"k":"fam","n":"Семья и родственники","w":[
+["семья́","oila","У меня́ больша́я семья́.","Mening oilam katta."],
+["роди́тели","ota-ona","Мои́ роди́тели живу́т в Ташке́нте.","Ota-onam Toshkentda yashaydi."],
+["оте́ц / па́па","ota / dada","Мой оте́ц — инжене́р.","Otam — muhandis."],
+["мать / ма́ма","ona / oyi","Моя́ ма́ма рабо́тает в шко́ле.","Oyim maktabda ishlaydi."],
+["сын","oʻgʻil","У них оди́н сын.","Ularning bitta oʻgʻli bor."],
+["дочь","qiz","Их дочь у́чится в институ́те.","Ularning qizi institutda oʻqiydi."],
+["брат","aka / uka","Мой ста́рший брат жена́т.","Akam uylangan."],
+["сестра́","opa / singil","Моя́ мла́дшая сестра́ — студе́нтка.","Singlim — talaba."],
+["де́душка","bobo","Мой де́душка на пе́нсии.","Bobom nafaqada."],
+["ба́бушка","buvi","Ба́бушка живёт с на́ми.","Buvim biz bilan yashaydi."],
+["внук / вну́чка","nevara","У ба́бушки пять вну́ков.","Buvining beshta nevarasi bor."],
+["дя́дя","amaki / togʻa","Мой дя́дя — врач.","Amakim — shifokor."],
+["тётя","amma / xola","Тётя ча́сто прихо́дит к нам в го́сти.","Xolam biznikiga tez-tez mehmonga keladi."],
+["двою́родный брат","amakivachcha, xolavachcha (oʻgʻil)","Мой двою́родный брат живёт в Самарка́нде.","Amakivachcham Samarqandda yashaydi."],
+["двою́родная сестра́","amakivachcha, xolavachcha (qiz)","Э́то моя́ двою́родная сестра́.","Bu mening xolavachcham."],
+["племя́нник / племя́нница","jiyan","Мой племя́нник хо́дит в шко́лу.","Jiyanim maktabga boradi."],
+["муж","er","Её муж — води́тель.","Uning eri — haydovchi."],
+["жена́","xotin, rafiqa","Его́ жена́ — учи́тельница.","Uning xotini — oʻqituvchi."],
+["ро́дственник","qarindosh","У нас мно́го ро́дственников.","Bizning qarindoshlarimiz koʻp."],
+["свекро́вь / свёкор","qaynona / qaynota (erning)","Моя́ свекро́вь гото́вит вку́сный плов.","Qaynonam mazali osh pishiradi."],
+["тёща / тесть","qaynona / qaynota (xotinning)","Тесть и тёща живу́т ря́дом.","Qaynota va qaynonam yaqinda yashaydi."],
+["зять","kuyov, pochcha","Наш зять — о́чень хоро́ший челове́к.","Kuyovimiz — juda yaxshi odam."],
+["неве́стка","kelin","Неве́стка помога́ет свекро́ви.","Kelin qaynonasiga yordam beradi."],
+["близнецы́","egizaklar","Мои́ бра́тья — близнецы́.","Akalarim — egizaklar."]]}]
+.forEach(tp=>{const k='x'+tp.k;MYT.push(k);SETS[k]={k,title:tp.n,desc:tp.w.length+' слов',words:tp.w.map((w,j)=>({id:'x_'+tp.k+'_'+j,set:k,ru:w[0],uz:w[1],e:[[w[2],w[3]]]}))}});
+const MYALL=[].concat(...MYT.map(k=>SETS[k].words),...MYW.map(k=>SETS[k].words),...MYV.map(k=>SETS[k].words));
 const N=20;
 const CASES=[
  {k:'nom',ru:'Именительный',ab:'И.п.',q:'Кто? Что?',uz:'Начальная форма — подлежащее.',
@@ -533,6 +561,7 @@ function renderSets(){S.ws=S.ws||{};
 $('topics').addEventListener('click',e=>{const b=e.target.closest('[data-set],[data-gen]');if(!b)return;haptic();if(b.dataset.gen)return showView('gen');const k=b.dataset.set;if(k==='mix'||k==='err')return wordTest(k);openSet(k)});
 $('sets').addEventListener('click',e=>{const b=e.target.closest('[data-set]');if(!b)return;haptic();openSet(b.dataset.set)});
 function renderMy(){S.ws=S.ws||{};
+  $('myT').innerHTML=MYT.map((k,i)=>setCard(k,i+1,'#1f9bb5',SETS[k].title,SETS[k].words.slice(0,4).map(w=>w.uz.split(/[,\/]/)[0].trim()).join(', ')+'… · '+SETS[k].desc)).join('');
   $('myW').innerHTML=MYW.map((k,i)=>setCard(k,i+1,'#1b4fb8',SETS[k].title+' · слова '+SETS[k].desc,SETS[k].words.slice(0,3).map(w=>w.uz.split(',')[0]).join(', ')+'…')).join('');
   $('myV').innerHTML=MYV.map((k,i)=>setCard(k,i+1,'#5a3fc0',SETS[k].title,SETS[k].desc+' · '+SETS[k].words.length+' форм',1)).join('')}
 /* tot */
@@ -622,7 +651,7 @@ function totTest(k){const N=20;let qs;
      <h2 class="sec">${wr.length?`Ошибки (${wr.length})`:'Ошибок нет — молодец!'}</h2>${wr.map(a=>`<div class="why" style="margin-bottom:8px"><div><span style="color:var(--bad);text-decoration:line-through">${esc(a.pick)}</span> → <b style="color:var(--ok)">${esc(a.q.a)}</b><div class="ru" style="margin-top:3px">${esc(a.q.full)}</div><div style="color:var(--mute);font-size:13px">${esc(a.q.why)}</div></div></div>`).join('')}
      <div class="row" style="margin:16px 0"><button class="btn ghost" id="home" style="min-height:50px">Закрыть</button><button class="btn" id="again" style="min-height:50px">Ещё раз</button></div>`;$('ov').scrollTop=0};
   draw()}
-['myW','myV'].forEach(id=>$(id).addEventListener('click',e=>{const b=e.target.closest('[data-set]');if(!b)return;haptic();openSet(b.dataset.set)}));
+['myT','myW','myV'].forEach(id=>$(id).addEventListener('click',e=>{const b=e.target.closest('[data-set]');if(!b)return;haptic();openSet(b.dataset.set)}));
 const head=w=>w.ru.split(' / ')[0];
 function openSet(i){const ws=SETS[i].words;openOv(SETS[i].title);
   $('ovB').innerHTML=`<div class="row" style="margin-top:14px"><button class="btn ghost" id="fl" style="min-height:50px">Карточки</button><button class="btn" id="wt" style="min-height:50px">Тест · ${N} вопросов</button></div>
