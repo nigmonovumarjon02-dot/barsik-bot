@@ -144,11 +144,19 @@ def parse_xabar(matn: str, sorov: Sorov | None = None) -> Sorov:
             s.yoq.append(nom)
             s.yoq_qator.append(xom.strip())
             continue
+        # «Келес кушилади 1 500 000» -> «Келес 1 500 000 кушилади» (summa so'zdan keyin yozilgan bo'lsa)
+        ks = re.match(r"^(.*?)\s+(кушилади|кушилсин|qoshiladi|qo'shiladi)[.!]?\s+([-−–]?\s?\d[\d\s.,]*\d)\s*(so'm|сум|сўм)?$",
+                      line, flags=re.I)
+        if ks and len(re.sub(r"\D", "", ks.group(3))) >= 4:
+            line = f"{ks.group(1)} {ks.group(3)} {ks.group(2)}"
+            low = norm(line)
         m = re.match(SANA_RE + r"\s+(.+?)\s+(кушилади|кушилсин|qoshiladi|qo'shiladi)[.!]?$", line, flags=re.I) \
-            or re.match(SANA_RE + r"\s+(.+?)\s+(кушилади|кушилсин)[.!]?$", low)
+            or re.match(SANA_RE + r"\s+(.+?)\s+(кушилади|кушилсин)[.!]?$", low) \
+            or re.match(r"^()(.+?)\s+(кушилади|кушилсин|qoshiladi|qo'shiladi)[.!]?$", line, flags=re.I) \
+            or re.match(r"^()(.+?)\s+(кушилади|кушилсин)[.!]?$", low)   # sanasiz: «Келес кушилади» — shu kun
         if m:
             try:
-                d = _sana(m.group(1))
+                d = _sana(m.group(1)) if m.group(1) else None
             except ValueError:
                 s.oqilmadi.append(xom.strip())
                 continue
@@ -320,7 +328,9 @@ def tayyorla(sorov: Sorov, reports: Path) -> Reja:
     taxmin: list[str] = []
 
     def eslat(nom: str, t: str) -> None:
-        if not re.match(r"^\s*W\d+", nom) and norm(nom) != norm(name_part(t)):
+        bez_s = lambda x: norm(re.sub(r"^\s*[SsСс]\s+", "", x))
+        if not re.match(r"^\s*W\d+", nom) and bez_s(nom) != bez_s(name_part(t)) \
+                and bez_s(nom) != bez_s(re.sub(r"^\s*[SsСс]\s+mini\s+", "", name_part(t), flags=re.I)):
             taxmin.append(f"«{nom}» → {t}")
 
     for i, nom in enumerate(sorov.yoq):
@@ -336,11 +346,14 @@ def tayyorla(sorov: Sorov, reports: Path) -> Reja:
 
     qosh: list[list] = []
     for i, (qd, nom, summa) in enumerate(sorov.qoshish):
+        qd = qd or d   # sana yozilmagan bo'lsa — shu kun
         xom = sorov.qoshish_qator[i] if i < len(sorov.qoshish_qator) else f"{qd:%d.%m} {nom} кушилади"
         qp = report_path(reports, qd)
         vn_q: list[tuple] = []
         manba = load_report(qp, vn_q) if qp.exists() else []
-        top = find_branch(nom, sorted({r[1] for r in manba} | {r[1] for r in bugun}))
+        # O'sha kun reporti + bugungi report + kechagidan yo'q bo'lganlar (masalan «25.12 Келес кушилади»:
+        # Келес bugungi reportda yo'q, kechagida bor edi — 0 bilan qo'shiladi va alohida so'ralmaydi)
+        top = find_branch(nom, sorted({r[1] for r in manba} | {r[1] for r in bugun} | set(kechagidan)))
         if len(top) != 1:
             oqilmadi.append((xom, "filial topilmadi" if not top else "aniq emas: " + ", ".join(top)))
             continue
@@ -353,6 +366,8 @@ def tayyorla(sorov: Sorov, reports: Path) -> Reja:
             summa = sum(r[4] for r in manba if r[1] == t)
             vnesenie += [v for v in vn_q if v[0] == t]
         qosh.append([f"{qd:%d.%m.%Y}", t, firma, schet, summa])
+        if t in kechagidan:
+            kechagidan.remove(t)
 
     vnesenie = [v for v in vn_bugun if v[0] not in ochir] + vnesenie
     return Reja(d, rows, filiallar_soni(rows), kechagi, kechagidan, ochir, qosh, ogoh, firma, schet, doimiy,
