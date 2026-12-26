@@ -38,6 +38,43 @@ ALLOWED_UPDATES = ["message", "callback_query", "business_connection", "business
 bot: Bot | None = None
 dp = Dispatcher()
 sessiya: dict[int, dict] = {}        # uid -> {"sana": date, "reja": Reja|None, "kutish": bool}
+
+
+def _saqla(uid: int) -> None:
+    """Sessiyani bazaga yozadi (server qayta ishga tushsa tiklanadi)."""
+    s = sessiya.get(uid)
+    if not s:
+        return
+    r = s.get("reja")
+    kech = r.kech_javob if r is not None else s.get("kech_saqlangan")
+    try:
+        store.sessiya_saqla(uid, s["sana"], s.get("matn", []), kech, s.get("yomon") or ())
+    except Exception:
+        log.exception("sessiya saqlanmadi")
+
+
+def _tugat(uid: int) -> None:
+    sessiya.pop(uid, None)
+    try:
+        store.sessiya_ochir(uid)
+    except Exception:
+        log.exception("sessiya o'chirilmadi")
+
+
+def _tikla(uid: int) -> dict | None:
+    """Xotirada yo'q bo'lsa (deploy/uxlash) — bazadan tiklaydi."""
+    try:
+        t = store.sessiya_ol(uid)
+    except Exception:
+        log.exception("sessiya o'qilmadi")
+        return None
+    if not t:
+        return None
+    sana, matn, kech, yomon = t
+    s = {"sana": sana, "reja": None, "kutish": True, "matn": matn, "task": None, "msg": None,
+         "kech_saqlangan": kech, "yomon": yomon}
+    sessiya[uid] = s
+    return s
 royxat_bosqich: dict[int, str] = {}  # uid -> "ism" | "tel"
 
 
@@ -96,7 +133,7 @@ async def start(m: Message) -> None:
                        "Yangi foydalanuvchi ro'yxatdan o'tganda sizga so'rov keladi.")
     if ruxsat(uid):
         royxat_bosqich.pop(uid, None)
-        sessiya.pop(uid, None)
+        _tugat(uid)
         await m.answer("Inkassatsiya olish uchun pastdagi tugmani bosing 👇", reply_markup=asosiy_klaviatura())
         await sanalarni_korsat(m.chat.id)
         return
@@ -162,6 +199,7 @@ async def sana_tanlandi(c: CallbackQuery) -> None:
         return await c.answer()
     d = datetime.strptime(c.data[5:], "%Y-%m-%d").date()
     sessiya[c.from_user.id] = {"sana": d, "reja": None, "kutish": True, "matn": [], "task": None, "msg": None}
+    _saqla(c.from_user.id)
     await c.message.edit_text(f"📅 {d:%d.%m.%Y} tanlandi.")
     await c.message.answer(
         "Menga yuboring: qaysi filiallar <b>йук</b> va qaysilari <b>кушилади</b>.\n"
@@ -273,12 +311,13 @@ async def xabar(m: Message) -> None:
         await m.answer("Botdan foydalanish uchun /start bosib ro'yxatdan o'ting.")
         return
     if m.text.strip() == OLISH:
-        old_s = sessiya.pop(uid, None)
+        old_s = sessiya.get(uid)
+        _tugat(uid)
         if old_s and old_s.get("task"):
             old_s["task"].cancel()
         await sanalarni_korsat(m.chat.id)
         return
-    s = sessiya.get(uid)
+    s = sessiya.get(uid) or _tikla(uid)
     if not s:
         await sanalarni_korsat(m.chat.id)
         return
@@ -289,6 +328,7 @@ async def xabar(m: Message) -> None:
         s["matn"] = ["\n".join(q for q in t.splitlines() if q.strip() not in yomon) for t in s["matn"]]
         s["yomon"] = set()
     s["matn"].append(m.text)
+    _saqla(uid)
     if s.get("task"):
         s["task"].cancel()
     s["task"] = asyncio.create_task(_tahlil(uid, m.chat.id))
@@ -333,8 +373,12 @@ async def _tahlil(uid: int, chat_id: int, kut: float = 3.0) -> None:
         if eski.kech_javob is not None and set(eski.kechagidan) == set(reja.kechagidan):
             reja.kech_javob = eski.kech_javob
             reja.kech_tanlangan = list(reja.kechagidan) if reja.kech_javob else []
+    elif eski is None and s.get("kech_saqlangan") is not None and reja.kechagidan:   # bazadan tiklangan
+        reja.kech_javob = s["kech_saqlangan"]
+        reja.kech_tanlangan = list(reja.kechagidan) if reja.kech_javob else []
     s["reja"], s["sorov"] = reja, sorov
     s["yomon"] = {q for q, _ in reja.oqilmadi}
+    _saqla(uid)
     await _korsat(s, chat_id)
 
 
@@ -363,22 +407,40 @@ async def _korsat(s: dict, chat_id: int) -> None:
     s["msg"] = msg.message_id
 
 
+async def _tiklab_hisobla(c: CallbackQuery, kech: bool | None = None) -> bool:
+    """Server qayta ishga tushgan bo'lsa: sessiyani bazadan tiklab, qayta hisoblab yuboradi."""
+    s = _tikla(c.from_user.id)
+    if not s or not s["matn"]:
+        await c.answer("Sessiya eskirgan, sanani qayta tanlang.", show_alert=True)
+        return False
+    if kech is not None:
+        s["kech_saqlangan"] = kech
+    try:
+        await c.message.edit_reply_markup(reply_markup=None)
+    except Exception:
+        pass
+    await c.answer("Server yangilangan edi — qayta hisobladim, tekshirib tasdiqlang.", show_alert=True)
+    await _tahlil(c.from_user.id, c.message.chat.id, kut=0)
+    return True
+
+
 @dp.callback_query(F.data.startswith("kq:"))
 async def kech_tanla(c: CallbackQuery) -> None:
     s = sessiya.get(c.from_user.id)
     if not s or not s.get("reja"):
-        await c.answer("Sessiya eskirgan, sanani qayta tanlang.", show_alert=True)
+        await _tiklab_hisobla(c, kech=c.data == "kq:1")
         return
     r = s["reja"]
     r.kech_javob = c.data == "kq:1"
     r.kech_tanlangan = list(r.kechagidan) if r.kech_javob else []
+    _saqla(c.from_user.id)
     await c.answer("Qo'shildi ✅" if r.kech_javob else "Qo'shilmadi")
     await _korsat(s, c.message.chat.id)
 
 
 @dp.callback_query(F.data == "qayta")
 async def qayta(c: CallbackQuery) -> None:
-    s = sessiya.get(c.from_user.id)
+    s = sessiya.get(c.from_user.id) or _tikla(c.from_user.id)
     if s:
         s["reja"], s["msg"], s["fayl"] = None, None, None   # oldingi yozganlari (matn) saqlanadi
     await c.message.edit_reply_markup(reply_markup=None)
@@ -394,7 +456,7 @@ async def qayta(c: CallbackQuery) -> None:
 async def tasdiq(c: CallbackQuery) -> None:
     s = sessiya.get(c.from_user.id)
     if not s or not s.get("fayl"):
-        await c.answer("Sessiya eskirgan, /start bosing.", show_alert=True)
+        await _tiklab_hisobla(c)
         return
     if s.get("reja") is not None and s["reja"].kechagidan and s["reja"].kech_javob is None:
         await c.answer("Avval kechagi filiallar bo'yicha javob bering.", show_alert=True)
@@ -424,7 +486,7 @@ async def tasdiq(c: CallbackQuery) -> None:
             owner_id(), BufferedInputFile(data, filename=nom),
             caption=(f"✅ {c.from_user.full_name} tasdiqladi.\n{nom}\nFiliallar: {n.filiallar} | "
                      f"Hujjatlar: {n.hujjatlar}\nJami: {fmt(n.summa)} so'm\n\n{izoh}")[:1024])
-    sessiya.pop(c.from_user.id, None)
+    _tugat(c.from_user.id)
     await c.answer("Tayyor ✅")
 
 
@@ -492,7 +554,7 @@ async def ruxsat_buyruq(m: Message) -> None:
     ids = [int(x) for x in re.findall(r"\d+", m.text or "")]
     for i in ids:
         store.upsert_user(i, holat="ruxsat" if ber else "rad")
-        sessiya.pop(i, None)
+        _tugat(i)
         if ber:
             await bot.send_message(i, "✅ Sizga ruxsat berildi! /start bosing.")
     await m.answer(("Ruxsat berildi: " if ber else "Ruxsat bekor qilindi: ") + (", ".join(map(str, ids)) or "—"))

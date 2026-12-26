@@ -8,7 +8,7 @@ import tempfile
 from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 
-from sqlalchemy import BigInteger, Date, DateTime, LargeBinary, String, select
+from sqlalchemy import BigInteger, Date, DateTime, LargeBinary, String, Text, select
 from sqlalchemy.orm import DeclarativeBase, Mapped, Session, mapped_column
 
 from db import engine  # Barsik bilan bitta baza ulanishi
@@ -38,6 +38,51 @@ class Meta(Base):
     __tablename__ = "inkassa_meta"
     key: Mapped[str] = mapped_column(String(32), primary_key=True)
     value: Mapped[str] = mapped_column(String(256), default="")
+
+
+class ISessiya(Base):
+    """Inkassator ochiq sessiyasi — server qayta ishga tushsa (deploy, uxlab qolish) yo'qolmasligi uchun."""
+    __tablename__ = "inkassa_sessiya"
+    uid: Mapped[int] = mapped_column(BigInteger, primary_key=True)
+    sana: Mapped[date] = mapped_column(Date)
+    matn: Mapped[str] = mapped_column(Text, default="")
+    kech: Mapped[str] = mapped_column(String(8), default="")     # "", "ha", "yoq"
+    yomon: Mapped[str] = mapped_column(Text, default="")         # o'qilmagan qatorlar (qayta yuborilsa o'chadi)
+    updated: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=lambda: datetime.now(timezone.utc))
+
+
+SEP = "\n\u241e\n"   # xabarlar orasidagi ajratgich
+
+
+def sessiya_saqla(uid: int, sana: date, matn: list[str], kech: bool | None, yomon=()) -> None:
+    with Session(engine) as s, s.begin():
+        r = s.get(ISessiya, uid) or ISessiya(uid=uid)
+        r.sana, r.matn = sana, SEP.join(matn)
+        r.kech = "" if kech is None else ("ha" if kech else "yoq")
+        r.yomon = SEP.join(yomon)
+        r.updated = datetime.now(timezone.utc)
+        s.add(r)
+
+
+def sessiya_ol(uid: int):
+    """(sana, [xabarlar], kech_javob) yoki None. 2 kundan eski sessiya hisobga olinmaydi."""
+    with Session(engine) as s:
+        r = s.get(ISessiya, uid)
+        if not r:
+            return None
+        upd = r.updated if r.updated.tzinfo else r.updated.replace(tzinfo=timezone.utc)
+        if datetime.now(timezone.utc) - upd > timedelta(days=2):
+            return None
+        kech = None if not r.kech else r.kech == "ha"
+        return (r.sana, [x for x in r.matn.split(SEP) if x] if r.matn else [], kech,
+                {x for x in (r.yomon or "").split(SEP) if x})
+
+
+def sessiya_ochir(uid: int) -> None:
+    with Session(engine) as s, s.begin():
+        r = s.get(ISessiya, uid)
+        if r:
+            s.delete(r)
 
 
 def init() -> None:
