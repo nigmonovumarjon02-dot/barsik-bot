@@ -64,7 +64,8 @@ def find_branch(name: str, tochkalar: list[str]) -> list[str]:
     kod = re.match(r"^\s*(W\d+)\b", name, flags=re.I)
     if kod:  # «W119 S Фестиваль-1» yoki «W119» — kod bo'yicha
         return [t for t in tochkalar if code(t).upper() == kod.group(1).upper()]
-    n = norm(name)
+    # «S Келес» / «С Келес» — kodsiz, lekin «S» prefiksi bilan yozilgan bo'lsa, prefiksni olib tashlaymiz
+    n = norm(re.sub(r"^\s*[SsСс]\s+", "", name))
     exact = [t for t in tochkalar if norm(name_part(t)) == n]
     if exact:
         return exact
