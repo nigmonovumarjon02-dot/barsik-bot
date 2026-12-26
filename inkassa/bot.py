@@ -105,10 +105,13 @@ def royxat(sarlavha: str, items: list[str]) -> str:
 
 
 OLISH = "💰 Inkassatsiya olish"
+TUZAT = "✏️ Faylni tuzatish"
+tuzat: dict[int, dict] = {}   # uid -> {"fayl": (nom, bytes) | None, "matn": [str], "task": Task | None}
 
 
 def asosiy_klaviatura() -> ReplyKeyboardMarkup:
-    return ReplyKeyboardMarkup(keyboard=[[KeyboardButton(text=OLISH)]], resize_keyboard=True, is_persistent=True)
+    return ReplyKeyboardMarkup(keyboard=[[KeyboardButton(text=OLISH)], [KeyboardButton(text=TUZAT)]],
+                               resize_keyboard=True, is_persistent=True)
 
 
 async def sanalarni_korsat(chat_id: int) -> None:
@@ -310,12 +313,30 @@ async def xabar(m: Message) -> None:
     if not ruxsat(uid):
         await m.answer("Botdan foydalanish uchun /start bosib ro'yxatdan o'ting.")
         return
+    if m.text.strip() == TUZAT:
+        eski = tuzat.pop(uid, None)
+        if eski and eski.get("task"):
+            eski["task"].cancel()
+        tuzat[uid] = {"fayl": None, "matn": [], "task": None}
+        await m.answer("📎 Tuzatiladigan <b>инкасса</b> faylini yuboring (.xlsx).", parse_mode="HTML")
+        return
     if m.text.strip() == OLISH:
+        tuzat.pop(uid, None)
         old_s = sessiya.get(uid)
         _tugat(uid)
         if old_s and old_s.get("task"):
             old_s["task"].cancel()
         await sanalarni_korsat(m.chat.id)
+        return
+    if uid in tuzat:
+        t = tuzat[uid]
+        if not t["fayl"]:
+            await m.answer("Avval tuzatiladigan инкасса faylini yuboring 📎")
+            return
+        t["matn"].append(m.text)
+        if t.get("task"):
+            t["task"].cancel()
+        t["task"] = asyncio.create_task(_tuzat_tahlil(uid, m.chat.id))
         return
     s = sessiya.get(uid) or _tikla(uid)
     if not s:
@@ -332,6 +353,59 @@ async def xabar(m: Message) -> None:
     if s.get("task"):
         s["task"].cancel()
     s["task"] = asyncio.create_task(_tahlil(uid, m.chat.id))
+
+
+async def _tuzat_tahlil(uid: int, chat_id: int, kut: float = 3.0) -> None:
+    """Yuborilgan инкасса faylidan «йук»larni o'chirib, «кушилади»larni qo'shib, qaytaradi."""
+    from .logic import faylni_tuzat
+    try:
+        await asyncio.sleep(kut)
+    except asyncio.CancelledError:
+        return
+    t = tuzat.get(uid)
+    if not t or not t["fayl"]:
+        return
+    t["task"] = None
+    sorov = Sorov()
+    for x in t["matn"]:
+        parse_xabar(x, sorov)
+    if not sorov.yoq and not sorov.qoshish:
+        await bot.send_message(chat_id, "Tushunmadim. Masalan: «Кибрай йук» yoki «20.12 Чирчик кушилади».")
+        t["matn"] = []
+        return
+    nom, data = t["fayl"]
+    ish = Path(tempfile.mkdtemp(prefix="inkassa_tuz_"))
+    papka = None
+    try:
+        kirish = ish / "in" / nom
+        kirish.parent.mkdir(parents=True)
+        kirish.write_bytes(data)
+        sanalar = [q[0] for q in sorov.qoshish if q[0]] + store.report_dates(1)
+        papka = store.dump_reports(max(sanalar), days=40) if sanalar else ish / "rep"
+        papka.mkdir(parents=True, exist_ok=True)
+        r = faylni_tuzat(kirish, sorov, papka, ish / "out")
+        yangi = r.fayl.read_bytes()
+    except Xato as e:
+        await bot.send_message(chat_id, f"❗ {e}")
+        return
+    except Exception as e:
+        log.exception("fayl tuzatish")
+        await bot.send_message(chat_id, f"❗ Faylni o'qib bo'lmadi: {e}")
+        return
+    finally:
+        shutil.rmtree(ish, ignore_errors=True)
+        if papka:
+            shutil.rmtree(papka, ignore_errors=True)
+    qism = [royxat("➖ O'chirildi", r.ochirildi),
+            royxat("📥 Qo'shildi", [f"{q[0][:5]} {q[1]} — {fmt(q[4])}" for q in r.qoshildi])]
+    if r.oqilmadi:
+        qism.append(f"❗ <b>O'qilmadi ({len(r.oqilmadi)})</b> — to'g'rilab qayta yuboring:\n"
+                    + "\n".join(f"  • <code>{html.escape(q)}</code> — {html.escape(sb)}" for q, sb in r.oqilmadi))
+    qism.append(f"Jami: <b>{r.hujjatlar} ta hujjat</b>, <b>{fmt(r.summa)} so'm</b>")
+    await bot.send_message(chat_id, "\n\n".join(x for x in qism if x), parse_mode="HTML")
+    await bot.send_document(chat_id, BufferedInputFile(yangi, filename=nom), caption="✏️ Tuzatilgan fayl")
+    # keyingi o'zgarishlar shu yangi faylga qo'llanadi
+    t.update(fayl=(nom, yangi), matn=[])
 
 
 async def _tahlil(uid: int, chat_id: int, kut: float = 3.0) -> None:
@@ -527,6 +601,18 @@ async def doc(m: Message) -> None:
         if u and ((u.is_bot and (not SAFIA_BOT or (u.username or "").lower() == SAFIA_BOT))
                   or u.id == owner_id()):
             await save_report(m)
+        return
+    if u and u.id in tuzat and ruxsat(u.id):
+        nom = m.document.file_name or "инкасса.xlsx"
+        if not nom.lower().endswith(".xlsx"):
+            await m.answer("Faqat .xlsx fayl yuboring.")
+            return
+        buf = io.BytesIO()
+        await bot.download(m.document, destination=buf)
+        tuzat[u.id].update(fayl=(nom, buf.getvalue()), matn=[])
+        await m.answer(f"✅ {nom} qabul qilindi.\n\nEndi yozing (bir yoki bir nechta xabarda):\n"
+                       "• olib tashlash — «Филиал йук»\n"
+                       "• qo'shish — «DD.MM Филиал кушилади» (summa yozilmasa — o'sha kun reportidan)")
         return
     if u and u.id == owner_id() and not await save_report(m):
         await m.answer("Bu report_DD.MM.YYYY.xlsx fayli emas.")

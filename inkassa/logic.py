@@ -417,6 +417,117 @@ def yig(sorov: Sorov, reports: Path, chiqish: Path) -> Natija:
     return n
 
 
+# ---------------------------------------------------------------- tayyor faylni tuzatish
+@dataclass
+class Tuzatish:
+    fayl: Path
+    ochirildi: list[str]
+    qoshildi: list[list]
+    oqilmadi: list[tuple]
+    hujjatlar: int
+    summa: int
+
+
+def fayl_qatorlari(path: Path) -> list[list]:
+    """Tayyor «инкасса» faylidan [Дата, Точка, Фирма, Счет, Сумма] qatorlari (Итого gacha)."""
+    ws = openpyxl.load_workbook(path, data_only=True).worksheets[0]
+    satrlar = list(ws.iter_rows(values_only=True))
+    bosh, ust = 0, {"Дата": 0, "Точка": 1, "Фирма": 2, "Счет": 3, "Сумма": 4}
+    for i, r in enumerate(satrlar[:10]):
+        h = [str(x or "").strip() for x in r]
+        if "Точка" in h:
+            bosh = i + 1
+            ust = {k: h.index(k) if k in h else v for k, v in ust.items()}
+            break
+    rows = []
+    for r in satrlar[bosh:]:
+        t = r[ust["Точка"]] if len(r) > ust["Точка"] else None
+        if not t or str(t).strip().lower() == "итого":
+            if any(str(x or "").strip().lower() == "итого" for x in r):
+                break
+            continue
+        g = lambda k: r[ust[k]] if len(r) > ust[k] else None
+        sm = g("Сумма")
+        try:
+            sm = int(round(float(sm or 0)))
+        except (TypeError, ValueError):
+            sm = 0
+        sana = g("Дата")
+        if isinstance(sana, datetime):
+            sana = f"{sana:%d.%m.%Y}"
+        rows.append([sana, str(t).strip(), g("Фирма"), g("Счет"), sm])
+    return rows
+
+
+def faylni_tuzat(path: Path, sorov: Sorov, reports: Path, chiqish: Path) -> Tuzatish:
+    """«Филиал йук» — o'sha filial qatorlari o'chadi; «DD.MM Филиал кушилади [summa]» — pastga qo'shiladi
+    (summa yozilmasa — o'sha kun reportidan, smenalar birlashtirilib, vnesenie ayirilgan holda)."""
+    rows = fayl_qatorlari(path)
+    if not rows:
+        raise Xato("Faylda filial qatorlari topilmadi.")
+    nomlar = sorted({r[1] for r in rows})
+    firma = next((r[2] for r in rows if r[2]), "")
+    schet = next((r[3] for r in rows if r[3]), "")
+    # fayl qaysi kunniki — eng ko'p uchragan sana
+    from collections import Counter
+    fayl_sana = None
+    for v, _ in Counter(str(r[0]) for r in rows if r[0]).most_common(3):
+        try:
+            fayl_sana = _sana(v[:10])
+            break
+        except (ValueError, IndexError):
+            continue
+    ochir, oqilmadi, qosh = [], [], []
+    for i, nom in enumerate(sorov.yoq):
+        xom = sorov.yoq_qator[i] if i < len(sorov.yoq_qator) else f"{nom} йук"
+        top = find_branch(nom, nomlar)
+        if len(top) != 1:
+            oqilmadi.append((xom, "faylda topilmadi" if not top else "aniq emas: " + ", ".join(top)))
+        elif top[0] not in ochir:
+            ochir.append(top[0])
+    rows = [r for r in rows if r[1] not in ochir]
+    for i, (qd, nom, summa) in enumerate(sorov.qoshish):
+        qd = qd or fayl_sana
+        xom = sorov.qoshish_qator[i] if i < len(sorov.qoshish_qator) else f"{nom} кушилади"
+        if qd is None:
+            oqilmadi.append((xom, "sanani yozing: DD.MM Филиал кушилади"))
+            continue
+        qp = report_path(reports, qd)
+        manba = load_report(qp) if qp.exists() else []
+        kp = report_path(reports, qd - timedelta(days=1))
+        kecha = {r[1] for r in load_report(kp)} if kp.exists() else set()
+        top = find_branch(nom, sorted({r[1] for r in manba} | set(nomlar) | set(ochir))) \
+            or find_branch(nom, sorted(kecha))   # kechagida bor, o'sha kuni yo'q — 0 bilan
+        if len(top) != 1:
+            oqilmadi.append((xom, "filial topilmadi" if not top else "aniq emas: " + ", ".join(top)))
+            continue
+        t = top[0]
+        if summa is None:
+            if manba and t not in {r[1] for r in manba} and t in kecha:
+                summa = 0
+            elif not manba:
+                oqilmadi.append((xom, f"{qd:%d.%m} reporti botda yo'q — summani yozib yuboring"))
+                continue
+            summa = sum(r[4] for r in manba if r[1] == t)
+        q = [f"{qd:%d.%m.%Y}", t, firma, schet, summa]
+        rows.append(q)
+        qosh.append(q)
+    fayl = chiqish / path.name
+    # qizil (dublikat) belgisi faqat asosiy qismga: boshidan fayl kuni bilan ketma-ket kelgan qatorlar
+    asosiy = 0
+    for r in rows:
+        if fayl_sana and str(r[0])[:10] in (f"{fayl_sana:%d.%m.%Y}", f"{fayl_sana:%Y-%m-%d}"):
+            asosiy += 1
+        else:
+            break
+    _yoz(rows, fayl, asosiy_soni=asosiy or None)
+    # hujjat soni: fayl kunidagi qatorlar — filial bo'yicha (smenalar bitta), boshqa kunlardan qo'shilganlar — har biri alohida
+    kun = (f"{fayl_sana:%d.%m.%Y}", f"{fayl_sana:%Y-%m-%d}") if fayl_sana else ()
+    asos = [r for r in rows if str(r[0])[:10] in kun] if kun else rows
+    huj = filiallar_soni(asos) + (len(rows) - len(asos))
+    return Tuzatish(fayl, ochir, qosh, oqilmadi, huj, sum(int(r[4] or 0) for r in rows))
+
+
 def _yoz(rows: list[list], fayl: Path, asosiy_soni: int | None = None) -> None:
     wb = openpyxl.Workbook()
     ws = wb.active
