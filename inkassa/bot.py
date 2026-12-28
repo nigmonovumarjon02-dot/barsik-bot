@@ -383,6 +383,7 @@ async def _tuzat_tahlil(uid: int, chat_id: int, kut: float = 3.0) -> None:
         sanalar = [q[0] for q in sorov.qoshish if q[0]] + store.report_dates(1)
         papka = store.dump_reports(max(sanalar), days=40) if sanalar else ish / "rep"
         papka.mkdir(parents=True, exist_ok=True)
+        store.yopiq_yukla()
         r = faylni_tuzat(kirish, sorov, papka, ish / "out")
         yangi = r.fayl.read_bytes()
     except Xato as e:
@@ -644,6 +645,27 @@ async def ruxsat_buyruq(m: Message) -> None:
         if ber:
             await bot.send_message(i, "✅ Sizga ruxsat berildi! /start bosing.")
     await m.answer(("Ruxsat berildi: " if ber else "Ruxsat bekor qilindi: ") + (", ".join(map(str, ids)) or "—"))
+
+
+@dp.message(Command("vnesenie"))
+async def vnesenie_buyruq(m: Message) -> None:
+    """/vnesenie — ro'yxat; /vnesenie 27.12.2026 yoq — shu kun ayirilmaydi; /vnesenie 27.12.2026 ha — yana ayiriladi."""
+    if m.from_user.id != owner_id():
+        return
+    from . import logic
+    kunlar = store.vn_yukla()
+    matn = re.sub(r"^/\w+(@\w+)?", "", m.text or "").strip()
+    sm = re.search(logic.SANA_RE, matn)
+    if sm:
+        d = logic._sana(sm.group(1))
+        if re.search(r"\b(ha|да|yoq_emas|qayt)", matn[sm.end():].lower()):
+            kunlar.discard(d)
+        else:
+            kunlar.add(d)
+        store.vn_saqla(kunlar)
+    await m.answer("💵 Vnesenie ayirilmaydigan kunlar:\n"
+                   + ("\n".join(f"• {d:%d.%m.%Y}" for d in sorted(kunlar)) or "yo'q")
+                   + "\n\nQo'shish: /vnesenie 27.12.2026\nQaytarish: /vnesenie 27.12.2026 ha")
 
 
 @dp.message(Command("yopiq", "ochiq"))

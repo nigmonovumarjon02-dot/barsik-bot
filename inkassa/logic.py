@@ -36,6 +36,11 @@ VAQTINCHA_YOPIQ: dict[str, date] = {
 }
 
 
+# Vnesenie ayirilmaydigan kunlar (masalan bazadagi xato tufayli «Смены»da vnesenie ko'payib ketgan kun).
+# Egasi /vnesenie buyrug'i bilan o'zgartiradi.
+VNESENIE_YOQ: set[date] = {date(2026, 12, 27)}
+
+
 def yopiq_kodlar(d: date) -> set[str]:
     return {k for k, ochiladi in VAQTINCHA_YOPIQ.items() if d < ochiladi}
 DOIMIY_QOSHISH = {"W124": "W124 S Сити Молл экс"}
@@ -190,6 +195,12 @@ def load_report(path: Path, vnesenie: list | None = None) -> list[list]:
     for r in wb["Отчет"].iter_rows(min_row=2, values_only=True):
         if r[1]:
             rows.append([r[0], r[1], r[2], r[3], r[4] or 0])
+    try:
+        fayl_kuni = datetime.strptime(Path(path).stem[7:], "%d.%m.%Y").date()
+    except ValueError:
+        fayl_kuni = None
+    if fayl_kuni in VNESENIE_YOQ:   # shu kun vnesenie ayirilmaydi
+        return rows
     if "Смены" in wb.sheetnames:
         sm = list(wb["Смены"].iter_rows(values_only=True))
         if sm:
