@@ -39,6 +39,14 @@ class User(Base):
     ref: Mapped[int] = mapped_column(BigInteger, default=0)              # kim taklif qilgan
 
 
+class Seen(Base):
+    """Mini-ilova oxirgi marta qachon ochiq bo'lgani (onlayn status uchun)."""
+    __tablename__ = "seen"
+    tg_id: Mapped[int] = mapped_column(BigInteger, primary_key=True)
+    ts: Mapped[int] = mapped_column(BigInteger, default=0)       # unix vaqt
+    off: Mapped[bool] = mapped_column(Boolean, default=False)    # ilova yopilgan
+
+
 class Word(Base):
     """Admin qo'shgan so'zlar (asosiy 345 tadan tashqari)."""
     __tablename__ = "words"

@@ -17,7 +17,7 @@ from auth import AuthError, check_init_data
 from bot import apply_decision, esc, is_admin, make, open_kb, setup_bot
 from sqlalchemy import select
 
-from db import Session, User, Voice, Word, engine, get_or_create, init_db, load_state, users_to_remind
+from db import Seen, Session, User, Voice, Word, engine, get_or_create, init_db, load_state, users_to_remind
 
 try:  # Inkassa bot — alohida token bilan; xato bo'lsa Barsik baribir ishlaydi
     import hashlib
@@ -192,9 +192,33 @@ def _admin(init_data: str | None) -> dict:
     return tu
 
 
+def mark_seen(uid: int, off: bool = False) -> None:
+    try:
+        with Session(engine) as s, s.begin():
+            r = s.get(Seen, uid)
+            if r is None:
+                s.add(Seen(tg_id=uid, ts=int(time.time()), off=off))
+            else:
+                r.ts, r.off = int(time.time()), off
+    except Exception:
+        log.exception("seen xatosi")
+
+
+@app.post("/api/ping")
+async def ping(request: Request, x_init_data: str | None = Header(default=None)):
+    tu = _user(x_init_data)
+    try:
+        off = bool((await request.json()).get("off"))
+    except Exception:
+        off = False
+    mark_seen(tu["id"], off)
+    return {"ok": True}
+
+
 @app.get("/api/state")
 def get_state(x_init_data: str | None = Header(default=None)):
     tu = _user(x_init_data)
+    mark_seen(tu["id"])
     with Session(engine) as s, s.begin():
         u = get_or_create(s, tu["id"], tu.get("first_name", ""))
         words = [w.as_dict() for w in s.scalars(select(Word).order_by(Word.id))]
@@ -364,17 +388,22 @@ def admin_users(x_init_data: str | None = Header(default=None)):
     with Session(engine) as s:
         us = s.scalars(select(User).order_by(User.created.desc())).all()
         names = {u.tg_id: (u.full_name or u.name) for u in us}
+        seen = {r.tg_id: r for r in s.scalars(select(Seen))}
+        now = int(time.time())
         rows = []
         for u in us:
             sm = summary(u)
             rows.append({"id": u.tg_id, "name": u.full_name or u.name, "tg": u.name, "username": u.username,
                          "phone": u.phone, "status": u.status, "last": u.last_active, "blocked": u.blocked,
                          "created": u.created.strftime("%d.%m.%Y") if u.created else "", "ref": names.get(u.ref, ""),
-                         "xp": sm["xp"], "learned": sm["learned"], "streak": sm["streak"], "g": sm["g"]})
+                         "xp": sm["xp"], "learned": sm["learned"], "streak": sm["streak"], "g": sm["g"],
+                         "seen": seen[u.tg_id].ts if u.tg_id in seen else 0,
+                         "online": u.tg_id in seen and not seen[u.tg_id].off and now - seen[u.tg_id].ts < 75})
     ap = [r for r in rows if r["status"] == "approved"]
     stats = {"total": len(rows), "approved": len(ap), "pending": sum(r["status"] == "pending" for r in rows),
              "today": sum(r["last"] == today for r in ap), "week": sum(r["last"] in week_days for r in ap),
-             "learned": round(sum(r["learned"] for r in ap) / len(ap)) if ap else 0}
+             "learned": round(sum(r["learned"] for r in ap) / len(ap)) if ap else 0,
+             "online": sum(r["online"] for r in rows)}
     return {"stats": stats, "users": rows}
 
 

@@ -80,6 +80,7 @@ h2.sec{font-size:17px;margin:22px 0 8px;font-weight:800}
 .skipb{display:block;margin:12px auto 0;background:none;border:0;color:var(--acc);font:700 14px Manrope,sans-serif;cursor:pointer}
 .hintb{background:none;border:1px dashed var(--line);color:var(--mute);border-radius:12px;padding:9px 14px;font:700 14px Manrope,sans-serif;cursor:pointer;width:100%}
 .hintx{color:#ffe08a}.qtag{display:inline-block;margin:2px 0 4px;font-size:12.5px;font-weight:800;color:#ffd36b;background:#ffd36b1a;border-radius:20px;padding:4px 10px}
+.seenl{margin-top:2px}.onl{color:var(--ok);font-weight:800}.onl i{display:inline-block;width:8px;height:8px;border-radius:50%;background:var(--ok);margin-right:6px;box-shadow:0 0 8px var(--ok);vertical-align:1px}.offl{color:var(--mute)}
 .gap{color:var(--gold);border-bottom:2px solid var(--gold)}
 .qword{font-family:"PT Serif",serif;font-size:32px;line-height:1.2;margin:20px 0 6px;text-align:center}
 .qword.uzw{font-family:Manrope,sans-serif;font-weight:800;font-size:24px}
@@ -504,6 +505,9 @@ const IC={list:'<path d="M8 6h12M8 12h12M8 18h12"/><circle cx="4" cy="6" r="1"/>
 let toT;function toast(t){const e=$('toast');e.textContent=t;e.classList.add('on');clearTimeout(toT);toT=setTimeout(()=>e.classList.remove('on'),2600)}
 const tg=window.Telegram&&Telegram.WebApp;if(tg){try{tg.ready();tg.expand()}catch(e){}}
 const API=tg&&tg.initData?{'X-Init-Data':tg.initData,'Content-Type':'application/json'}:null;
+const pingS=off=>{if(!API)return;try{fetch('../api/ping',{method:'POST',headers:API,body:JSON.stringify({off:off?1:0}),keepalive:true}).catch(()=>{})}catch(e){}};
+setInterval(()=>{if(!document.hidden)pingS(0)},30000);
+document.addEventListener('visibilitychange',()=>pingS(document.hidden));addEventListener('pagehide',()=>pingS(1));
 const api=(path,opt={})=>fetch('../api/'+path,Object.assign({headers:API},opt)).then(async r=>{if(!r.ok){let m='Ошибка';try{m=(await r.json()).detail||m}catch(e){}throw Object.assign(new Error(m),{status:r.status})}return r.json()});
 const haptic=t=>{try{tg&&tg.HapticFeedback&&(t?tg.HapticFeedback.notificationOccurred(t==='ok'?'success':'error'):tg.HapticFeedback.impactOccurred('light'))}catch(e){}};
 
@@ -905,15 +909,21 @@ function examTest(m){const set=examItems(m),N2=set.length;let i=0,ans=[],t0=Date
 /* admin */
 let AD=null;const STN={approved:'Есть доступ',pending:'Ожидает',rejected:'Отклонён',new:'Новый',name:'Вводит имя',phone:'Ждём номер'};
 const norm=s=>String(s||'').toLowerCase();
+setInterval(()=>{if(!$('pAdm').hidden&&!document.hidden&&API)loadAdm()},30000);
 function loadAdm(){api('admin/users').then(d=>{AD=d;drawAdm()}).catch(e=>toast(e.message))}
+const pad2=n=>String(n).padStart(2,'0');
+function seenTxt(u){if(u.online)return '<span class="onl"><i></i>В сети</span>';if(!u.seen)return `<span class="offl">Был(а): ${esc(u.last||'давно')}</span>`;
+  const d=new Date(u.seen*1000),n=new Date(),hm=pad2(d.getHours())+':'+pad2(d.getMinutes()),day=x=>x.toDateString(),y=new Date(n-864e5);
+  const mins=Math.floor((n-d)/6e4);const w=mins<60?(mins<1?'только что':mins+' мин. назад'):day(d)===day(n)?'сегодня в '+hm:day(d)===day(y)?'вчера в '+hm:pad2(d.getDate())+'.'+pad2(d.getMonth()+1)+' в '+hm;
+  return `<span class="offl">Был(а) в сети ${w}</span>`}
 function uRow(u,fullr){const act=u.status==='approved'?`<button class="btn ghost" data-act="reject" data-id="${u.id}">Отклонить</button>`:u.status==='pending'||u.status==='rejected'?`<button class="btn acc" data-act="approve" data-id="${u.id}">Дать доступ</button>${u.status==='pending'?`<button class="btn ghost" data-act="reject" data-id="${u.id}">Отклонить</button>`:''}`:'';
   return `<div class="u"><div class="h"><b>${esc(u.name||u.tg||'—')}</b><span class="st-chip ${u.status}">${STN[u.status]||u.status}</span></div>
-  <div class="mm">${esc(u.phone||'—')}${u.username?' · @'+esc(u.username):''} · ID ${u.id}${u.ref?' · пригласил: '+esc(u.ref):''}</div>
+  <div class="mm seenl">${seenTxt(u)}</div><div class="mm">${esc(u.phone||'—')}${u.username?' · @'+esc(u.username):''} · ID ${u.id}${u.ref?' · пригласил: '+esc(u.ref):''}</div>
   ${fullr?`<div class="mm">Добавлен ${esc(u.created)} · активность ${esc(u.last||'—')} · выучено ${u.learned} · ${u.xp} XP${u.blocked?' · заблокировал бота':''}</div>`:''}${act?`<div class="row">${act}</div>`:''}</div>`}
 function drawAdm(){if(!AD)return;const s=AD.stats;
-  $('aStats').innerHTML=[['total','Всего'],['approved','С доступом'],['pending','Ожидают'],['today','Сегодня'],['week','За 7 дней'],['learned','Выучено (ср.)']].map(([k,n])=>`<div class="stat"><b>${s[k]}</b><small>${n}</small></div>`).join('');
+  $('aStats').innerHTML=[['online','В сети'],['total','Всего'],['approved','С доступом'],['pending','Ожидают'],['today','Сегодня'],['week','За 7 дней'],['learned','Выучено (ср.)']].map(([k,n])=>`<div class="stat"><b>${s[k]}</b><small>${n}</small></div>`).join('');
   const pend=AD.users.filter(u=>u.status==='pending');$('aPend').innerHTML=pend.length?pend.map(u=>uRow(u,false)).join(''):'<p class="hint">Пока нет.</p>';
-  const q=norm($('aQ').value);$('aUsers').innerHTML=AD.users.filter(u=>!q||norm(u.name+' '+u.tg+' '+u.phone+' '+u.username+' '+u.id).includes(q)).map(u=>uRow(u,true)).join('')||'<p class="hint">Не найдено.</p>'}
+  const q=norm($('aQ').value);$('aUsers').innerHTML=AD.users.slice().sort((a,b)=>(b.online-a.online)||(b.seen-a.seen)).filter(u=>!q||norm(u.name+' '+u.tg+' '+u.phone+' '+u.username+' '+u.id).includes(q)).map(u=>uRow(u,true)).join('')||'<p class="hint">Не найдено.</p>'}
 $('aQ').addEventListener('input',drawAdm);
 let armed=null;const confirm2=(b,label)=>{if(armed===b)return true;if(armed)armed.textContent=armed.dataset.l;armed=b;b.dataset.l=b.textContent;b.textContent=label;setTimeout(()=>{if(armed===b){b.textContent=b.dataset.l;armed=null}},3500);return false};
 $('pAdm').addEventListener('click',e=>{const b=e.target.closest('[data-act]');if(!b)return;if(b.dataset.act==='reject'&&!confirm2(b,'Отклонить? Нажмите ещё'))return;armed=null;b.disabled=true;
