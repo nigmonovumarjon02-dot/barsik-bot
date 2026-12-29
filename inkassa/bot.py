@@ -214,8 +214,21 @@ async def sana_tanlandi(c: CallbackQuery) -> None:
 def filial_matni(r: Reja) -> str:
     """1-xabar: reportda nechta filial bor; kechagida bo'lib bugun yo'qlari — so'raymiz."""
     if r.faqat:
-        return (f"📋 {r.sana:%d.%m.%Y} — <b>faqat ro'yxat kuni</b>: faylga siz yuborgan {r.filiallar} ta filial "
-                "tushadi (reportning qolgani, kechagidan va doimiy qo'shiladiganlar chiqmaydi).")
+        t = (f"📋 {r.sana:%d.%m.%Y} — <b>faqat ro'yxat kuni</b>: faylga faqat ro'yxatdagi filiallar tushadi. "
+             f"Reportda ulardan {r.filiallar} ta bor")
+        if r.kech_javob and r.kech_tanlangan:
+            t += f" + {len(r.kech_tanlangan)} ta 0 bilan = {r.filiallar + len(r.kech_tanlangan)} ta"
+        t += "."
+        if r.kechagidan:
+            roy = "\n".join(f"  • {x}" for x in r.kechagidan)
+            if r.kech_javob is None:
+                t += (f"\n\n❓ Ro'yxatdagi filiallardan shular reportda yo'q ({len(r.kechagidan)} ta):\n{roy}\n"
+                      "<b>0 bilan qo'shilsinmi?</b>")
+            elif r.kech_javob:
+                t += f"\n\n➕ 0 bilan qo'shildi ({len(r.kechagidan)} ta):\n{roy}"
+            else:
+                t += f"\n\n▫️ Qo'shilmadi ({len(r.kechagidan)} ta):\n{roy}"
+        return t
     t = f"📊 {r.sana:%d.%m.%Y} reportida {r.filiallar} ta filial bor"
     # «siz N ta dedingiz — yetmayapti» faqat kechagilar bo'yicha savol turganda (qaror uchun yordam).
     # Javob berilgach yoki savol bo'lmasa chiqmaydi — yakuniy tekshiruv «Итог» qatorida.
@@ -251,7 +264,7 @@ def tasdiq_matni(r: Reja, sorov: Sorov | None = None, tasdiqlandi: bool = False)
         else:
             savol = (f"❗ Итого {sorov.itogo} ta bo'lishi kerak edi, lekin <b>{-farq} ta kam</b> chiqdi.\n"
                      f"<b>Qaysi filial qo'shiladi?</b> Yozing: «DD.MM.YY Filial кушилади»"
-                     + (" yoki kechagilarni qo'shing." if r.kechagidan and not r.kech_javob else ""))
+                     + (" yoki pastdagi tugma bilan 0 bilan qo'shing." if r.kechagidan and not r.kech_javob else ""))
     parts = [
         "Siz yuborganingiz bo'yicha:\n" + filial_matni(r),
         royxat("➖ O'chirildi", r.ochiriladi),
@@ -294,7 +307,9 @@ def tasdiq_tugmalari(r: Reja, sorov: Sorov | None = None) -> InlineKeyboardMarku
     qator = []
     if r.kechagidan:   # fikr o'zgarsa
         qator.append([InlineKeyboardButton(
-            text="↩️ Kechagilarni olib tashlash" if r.kech_javob else f"↩️ Kechagilarni qo'shish ({len(r.kechagidan)} ta)",
+            text=("↩️ Olib tashlash" if r.faqat else "↩️ Kechagilarni olib tashlash") if r.kech_javob
+            else (f"↩️ 0 bilan qo'shish ({len(r.kechagidan)} ta)" if r.faqat
+                  else f"↩️ Kechagilarni qo'shish ({len(r.kechagidan)} ta)"),
             callback_data="kq:0" if r.kech_javob else "kq:1")])
     if r.oqilmadi or (sorov and sorov.itogo and huj != sorov.itogo):   # avval javob kutamiz; baribir tasdiqlash ham mumkin
         qator.append([InlineKeyboardButton(text=f"✅ Baribir tasdiqlayman ({huj} ta)", callback_data="ok:1")])
@@ -668,8 +683,10 @@ async def royxat_buyruq(m: Message) -> None:
             kunlar.add(d)
     if matn:
         store.faqat_saqla(kunlar)
-    await m.answer("📋 «Faqat ro'yxat» kunlari (faylga faqat inkassator yuborgan filiallar tushadi):\n"
+    await m.answer("📋 «Faqat ro'yxat» kunlari:\n"
                    + ("\n".join(f"• {d:%d.%m.%Y}" for d in sorted(kunlar)) or "yo'q")
+                   + f"\n\nShu kunlarda faylga tushadigan filiallar ({len(logic.FAQAT_FILIALLAR)} ta):\n"
+                   + "\n".join(f"• {v}" for v in logic.FAQAT_FILIALLAR.values())
                    + "\n\nQo'shish: /royxat 28.12.2026\nOlib tashlash: /royxat 28.12.2026 yoq")
 
 
