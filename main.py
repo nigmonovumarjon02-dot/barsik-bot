@@ -297,6 +297,12 @@ def _yesterday() -> str:
     return config.today_key(config.now_tashkent() - timedelta(days=1))
 
 
+def _last_save(u: User) -> int:
+    """Ilova progressni oxirgi saqlagan vaqt (state.last, ms) — onlayn jadvalidan oldingi kirishlar uchun."""
+    v = load_state(u).get("last")
+    return int(v / 1000) if isinstance(v, (int, float)) and v > 1e12 else 0
+
+
 def summary(u: User) -> dict:
     st = load_state(u)
     num = lambda v: v if isinstance(v, (int, float)) else 0
@@ -397,7 +403,7 @@ def admin_users(x_init_data: str | None = Header(default=None)):
                          "phone": u.phone, "status": u.status, "last": u.last_active, "blocked": u.blocked,
                          "created": u.created.strftime("%d.%m.%Y") if u.created else "", "ref": names.get(u.ref, ""),
                          "xp": sm["xp"], "learned": sm["learned"], "streak": sm["streak"], "g": sm["g"],
-                         "seen": seen[u.tg_id].ts if u.tg_id in seen else 0,
+                         "seen": max(seen[u.tg_id].ts if u.tg_id in seen else 0, _last_save(u)),
                          "online": u.tg_id in seen and not seen[u.tg_id].off and now - seen[u.tg_id].ts < 75})
     ap = [r for r in rows if r["status"] == "approved"]
     stats = {"total": len(rows), "approved": len(ap), "pending": sum(r["status"] == "pending" for r in rows),
