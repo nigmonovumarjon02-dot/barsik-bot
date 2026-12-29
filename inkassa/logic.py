@@ -477,7 +477,7 @@ def yakunla(reja: Reja, chiqish: Path, kechagini_qosh: bool = True) -> Natija:
     izoh += [f"O'chirildi: {t}" for t in reja.ochiriladi]
     izoh += [vnesenie_matni(v) for v in reja.vnesenie]
     izoh += [f"Qo'shildi: {r[0][:5]} {r[1]} — {r[4]:,}".replace(",", " ") for r in reja.qoshiladi]
-    allr = asosiy + pastki + [list(r) for r in reja.qoshiladi]
+    allr = asosiy + pastki + sorted((list(r) for r in reja.qoshiladi), key=_sana_kalit)
     fayl = chiqish / f"инкасса {reja.sana:%d,%m}.xlsx"
     _yoz(allr, fayl, asosiy_soni=len(asosiy))
     fil = filiallar_soni(asosiy + pastki)
@@ -606,12 +606,23 @@ def faylni_tuzat(path: Path, sorov: Sorov, reports: Path, chiqish: Path) -> Tuza
             asosiy += 1
         else:
             break
+    rows = rows[:asosiy] + sorted(rows[asosiy:], key=_sana_kalit)   # pastki qism — sana bo'yicha
     _yoz(rows, fayl, asosiy_soni=asosiy or None)
     # hujjat soni: fayl kunidagi qatorlar — filial bo'yicha (smenalar bitta), boshqa kunlardan qo'shilganlar — har biri alohida
     kun = (f"{fayl_sana:%d.%m.%Y}", f"{fayl_sana:%Y-%m-%d}") if fayl_sana else ()
     asos = [r for r in rows if str(r[0])[:10] in kun] if kun else rows
     huj = filiallar_soni(asos) + (len(rows) - len(asos))
     return Tuzatish(fayl, ochir, qosh, oqilmadi, huj, sum(int(r[4] or 0) for r in rows))
+
+
+def _sana_kalit(r) -> tuple:
+    """Qo'shilgan qatorlarni tartiblash: sana (yangisi tepada), keyin filial nomi."""
+    v = r[0]
+    try:
+        d = v.date() if isinstance(v, datetime) else v if isinstance(v, date) else _sana(str(v)[:10])
+    except (ValueError, IndexError):
+        d = date.min
+    return (-d.toordinal(), str(r[1]).lower())
 
 
 def _yoz(rows: list[list], fayl: Path, asosiy_soni: int | None = None) -> None:
