@@ -350,8 +350,8 @@ def tayyorla(sorov: Sorov, reports: Path) -> Reja:
                     yozgan = int(re.sub(r"\D", "", yoz.group(1)))
                     rep = sum(int(r[4] or 0) for r in bugun if r[1] == top[0])
                     if yozgan != rep:
-                        ogoh.append(f"{top[0]}: siz {yozgan:,} yozdingiz, reportda {rep:,} — reportdagisi olindi."
-                                    .replace(",", " "))
+                        f = lambda n: f"{n:,}".replace(",", " ")
+                        ogoh.append(f"{top[0]}: siz {f(yozgan)} yozdingiz, reportda {f(rep)} — reportdagisi olindi.")
                 if not re.match(r"^\s*W\d+", nom) and norm(nom) != norm(name_part(top[0])):
                     taxmin.append(f"«{nom}» → {top[0]}")
         rows = [r for r in bugun if r[1] in tanlangan]
