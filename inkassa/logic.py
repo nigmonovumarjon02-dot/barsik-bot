@@ -40,6 +40,21 @@ VAQTINCHA_YOPIQ: dict[str, date] = {
 # Egasi /vnesenie buyrug'i bilan o'zgartiradi.
 VNESENIE_YOQ: set[date] = {date(2026, 12, 27)}
 
+# «Faqat ro'yxat» kunlari: faylga faqat inkassator yuborgan filiallar tushadi (report qolgani, kechagidan,
+# doimiy qo'shiladiganlar chiqmaydi). Egasi /royxat buyrug'i bilan o'zgartiradi.
+FAQAT_ROYXAT: set[date] = {date(2026, 12, 28), date(2026, 12, 29), date(2026, 12, 30), date(2026, 12, 31)}
+SALOM = {"ассалому", "алайкум", "алейкум", "салом", "assalomu", "alaykum", "salom", "здравствуйте", "привет",
+         "добрый", "день", "рахмат", "спасибо", "raxmat", "rahmat", "хоп", "ok", "ок"}
+
+
+def royxat_nomi(xom: str) -> str:
+    """«• 28.12 W012 S Ганга 5 000 000 so'm» -> «W012 S Ганга»"""
+    t = re.sub(r"^[\s•·●▪►>*\-–—\d.)]*(?=\D)", "", xom.strip()) if re.match(r"^\s*\d+[.)]\s", xom) else xom
+    t = re.sub(r"^[\s•·●▪►>*\-–—]+", "", t)
+    t = re.sub(r"^" + SANA_RE + r"\s*", "", t)
+    t = re.sub(r"\s*[-–—:]?\s*[-−–]?\d[\d\s.,]*\s*(so'm|сум|сўм)?\s*$", "", t)
+    return t.strip(" .,;:-–—")
+
 
 def yopiq_kodlar(d: date) -> set[str]:
     return {k for k, ochiladi in VAQTINCHA_YOPIQ.items() if d < ochiladi}
@@ -104,6 +119,7 @@ class Sorov:
     yoq_qator: list[str] = field(default_factory=list)       # yoq[i] qaysi qatordan olingan
     qoshish_qator: list[str] = field(default_factory=list)   # qoshish[i] qaysi qatordan olingan
     oqilmadi: list[str] = field(default_factory=list)        # tushunilmagan qatorlar
+    boshqa: list[str] = field(default_factory=list)          # hech qoidaga tushmagan (faqat-ro'yxat kunlarida filial nomi)
 
     def tayyor(self) -> bool:
         return self.sana is not None and self.itogo is not None
@@ -179,6 +195,8 @@ def parse_xabar(matn: str, sorov: Sorov | None = None) -> Sorov:
         # Hech biriga mos kelmadi: filial/sana/йук/кушилади bor bo'lsa — «o'qilmadi», salomlashish bo'lsa — e'tiborsiz
         if re.search(r"\bW\d+|иук|иок|кушил|qoshil|" + SANA_RE, low):
             s.oqilmadi.append(xom.strip())
+        else:
+            s.boshqa.append(xom.strip())
     return s
 
 
@@ -255,6 +273,7 @@ class Reja:
     kech_tanlangan: list[str] = field(default_factory=list)      # inkassator «Qo'shamiz» desa -> 0 bilan
     kech_javob: bool | None = None                               # None — hali so'ralmadi/javob yo'q
     spisok: int | None = None                                    # inkassator aytgan filial soni
+    faqat: bool = False                                          # «faqat ro'yxat» kuni
 
     def natija_soni(self, kechagini_qosh: bool = True) -> tuple[int, int, int]:
         """(filiallar, hujjatlar, summa) — tasdiqlansa nima chiqadi."""
@@ -309,10 +328,42 @@ def tayyorla(sorov: Sorov, reports: Path) -> Reja:
     ogoh: list[str] = []
     vnesenie: list[tuple] = []
 
-    rows = [r for r in bugun if code(r[1]) not in DOIMIY_OLIB_TASHLASH]
-    doimiy = [[sana_s, nom, firma, schet, 0] for k, nom in DOIMIY_QOSHISH.items()
-              if not any(code(r[1]) == k for r in rows)]
-    rows += doimiy
+    faqat = d in FAQAT_ROYXAT
+    oqilmadi: list[tuple] = []
+    taxmin: list[str] = []
+    if faqat:
+        # faqat inkassator yuborgan filiallar
+        bugun_nom = sorted({r[1] for r in bugun})
+        tanlangan: list[str] = []
+        for xom in sorov.boshqa + sorov.oqilmadi:
+            nom = royxat_nomi(xom)
+            if not nom or not re.search(r"[A-Za-zА-Яа-яЁёЎўҚқҒғҲҳ]", nom) \
+                    or set(norm(nom).split()) <= {norm(x) for x in SALOM}:
+                continue
+            top = find_branch(nom, bugun_nom)
+            if len(top) != 1:
+                oqilmadi.append((xom, "reportda topilmadi" if not top else "aniq emas: " + ", ".join(top)))
+            elif top[0] not in tanlangan:
+                tanlangan.append(top[0])
+                yoz = re.search(r"(\d[\d\s.,]*\d)\s*(so'm|сум|сўм)?\s*$", xom)
+                if yoz and len(re.sub(r"\D", "", yoz.group(1))) >= 4:
+                    yozgan = int(re.sub(r"\D", "", yoz.group(1)))
+                    rep = sum(int(r[4] or 0) for r in bugun if r[1] == top[0])
+                    if yozgan != rep:
+                        ogoh.append(f"{top[0]}: siz {yozgan:,} yozdingiz, reportda {rep:,} — reportdagisi olindi."
+                                    .replace(",", " "))
+                if not re.match(r"^\s*W\d+", nom) and norm(nom) != norm(name_part(top[0])):
+                    taxmin.append(f"«{nom}» → {top[0]}")
+        rows = [r for r in bugun if r[1] in tanlangan]
+        doimiy = []
+        if not tanlangan:
+            ogoh.append("Bu kun «faqat ro'yxat» kuni — topshiradigan filiallarni har birini alohida qatorda yuboring.")
+    else:
+        oqilmadi = [(q, "tushunilmadi") for q in sorov.oqilmadi]
+        rows = [r for r in bugun if code(r[1]) not in DOIMIY_OLIB_TASHLASH]
+        doimiy = [[sana_s, nom, firma, schet, 0] for k, nom in DOIMIY_QOSHISH.items()
+                  if not any(code(r[1]) == k for r in rows)]
+        rows += doimiy
 
     kechagi = d - timedelta(days=1)
     kp = report_path(reports, kechagi)
@@ -320,7 +371,9 @@ def tayyorla(sorov: Sorov, reports: Path) -> Reja:
     yangi: list[str] = []
     yopiq = yopiq_kodlar(d)
     yopiq_nomlar: set[str] = set()          # kechagi reportda bor, hozir vaqtincha yopiq
-    if kp.exists():
+    if faqat:
+        pass   # faqat ro'yxat kuni — kechagi bilan solishtirilmaydi
+    elif kp.exists():
         bor = {code(r[1]) for r in rows}
         kecha_kod = {code(r[1]) for r in load_report(kp)}
         yangi = sorted({r[1] for r in rows if code(r[1]) not in kecha_kod and code(r[1]) not in DOIMIY_QOSHISH})
@@ -335,8 +388,6 @@ def tayyorla(sorov: Sorov, reports: Path) -> Reja:
 
     hammasi = sorted({r[1] for r in rows} | set(kechagidan))
     ochir: list[str] = []
-    oqilmadi: list[tuple] = [(q, "tushunilmadi") for q in sorov.oqilmadi]
-    taxmin: list[str] = []
 
     def eslat(nom: str, t: str) -> None:
         bez_s = lambda x: norm(re.sub(r"^\s*[SsСс]\s+", "", x))
@@ -347,6 +398,8 @@ def tayyorla(sorov: Sorov, reports: Path) -> Reja:
     for i, nom in enumerate(sorov.yoq):
         xom = sorov.yoq_qator[i] if i < len(sorov.yoq_qator) else f"{nom} йук"
         top = find_branch(nom, hammasi) or find_branch(nom, sorted(yopiq_nomlar))
+        if faqat and not top and find_branch(nom, sorted({r[1] for r in bugun})):
+            continue   # ro'yxatda yo'q filialga «йук» — baribir faylga tushmaydi
         if len(top) != 1:
             oqilmadi.append((xom, "filial topilmadi" if not top else "aniq emas: " + ", ".join(top)))
         elif top[0] in yopiq_nomlar and top[0] not in {r[1] for r in rows}:
@@ -380,9 +433,10 @@ def tayyorla(sorov: Sorov, reports: Path) -> Reja:
         if t in kechagidan:
             kechagidan.remove(t)
 
-    vnesenie = [v for v in vn_bugun if v[0] not in ochir] + vnesenie
+    ichida = {r[1] for r in rows}
+    vnesenie = [v for v in vn_bugun if v[0] not in ochir and v[0] in ichida] + vnesenie
     return Reja(d, rows, filiallar_soni(rows), kechagi, kechagidan, ochir, qosh, ogoh, firma, schet, doimiy,
-                vnesenie, yangi, oqilmadi, taxmin, spisok=sorov.spisok)
+                vnesenie, yangi, oqilmadi, taxmin, spisok=sorov.spisok, faqat=faqat)
 
 
 def yakunla(reja: Reja, chiqish: Path, kechagini_qosh: bool = True) -> Natija:

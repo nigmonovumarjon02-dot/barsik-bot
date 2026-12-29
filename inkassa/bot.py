@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import asyncio
 import html
+from . import logic as logic_mod
 import io
 import logging
 import os
@@ -212,6 +213,9 @@ async def sana_tanlandi(c: CallbackQuery) -> None:
 
 def filial_matni(r: Reja) -> str:
     """1-xabar: reportda nechta filial bor; kechagida bo'lib bugun yo'qlari — so'raymiz."""
+    if r.faqat:
+        return (f"📋 {r.sana:%d.%m.%Y} — <b>faqat ro'yxat kuni</b>: faylga siz yuborgan {r.filiallar} ta filial "
+                "tushadi (reportning qolgani, kechagidan va doimiy qo'shiladiganlar chiqmaydi).")
     t = f"📊 {r.sana:%d.%m.%Y} reportida {r.filiallar} ta filial bor"
     # «siz N ta dedingiz — yetmayapti» faqat kechagilar bo'yicha savol turganda (qaror uchun yordam).
     # Javob berilgach yoki savol bo'lmasa chiqmaydi — yakuniy tekshiruv «Итог» qatorida.
@@ -423,7 +427,8 @@ async def _tahlil(uid: int, chat_id: int, kut: float = 3.0) -> None:
         parse_xabar(t, sorov)
     yozilgan_sana, sorov.sana = sorov.sana, s["sana"]
     hech_narsa = any(re.fullmatch(r"\s*(йук|йўқ|yo'?q|нет)\s*", t.lower()) for t in s["matn"])
-    if not sorov.yoq and not sorov.qoshish and not sorov.oqilmadi and not hech_narsa:
+    if not sorov.yoq and not sorov.qoshish and not sorov.oqilmadi and not hech_narsa \
+            and not (sorov.boshqa and s["sana"] in logic_mod.FAQAT_ROYXAT):
         await bot.send_message(chat_id, "Tushunmadim 🤔 Har bir qatorda «... йук» yoki «DD.MM.YY ... кушилади» bo'lsin.")
         s["matn"] = []
         return
@@ -645,6 +650,27 @@ async def ruxsat_buyruq(m: Message) -> None:
         if ber:
             await bot.send_message(i, "✅ Sizga ruxsat berildi! /start bosing.")
     await m.answer(("Ruxsat berildi: " if ber else "Ruxsat bekor qilindi: ") + (", ".join(map(str, ids)) or "—"))
+
+
+@dp.message(Command("royxat"))
+async def royxat_buyruq(m: Message) -> None:
+    """/royxat — ro'yxat kunlari; /royxat 28.12.2026 — qo'shish; /royxat 28.12.2026 yoq — olib tashlash."""
+    if m.from_user.id != owner_id():
+        return
+    from . import logic
+    kunlar = store.faqat_yukla()
+    matn = re.sub(r"^/\w+(@\w+)?", "", m.text or "").strip()
+    for sm in re.finditer(logic.SANA_RE, matn):
+        d = logic._sana(sm.group(1))
+        if re.search(r"\b(yoq|yo'q|нет|olib)", matn.lower()):
+            kunlar.discard(d)
+        else:
+            kunlar.add(d)
+    if matn:
+        store.faqat_saqla(kunlar)
+    await m.answer("📋 «Faqat ro'yxat» kunlari (faylga faqat inkassator yuborgan filiallar tushadi):\n"
+                   + ("\n".join(f"• {d:%d.%m.%Y}" for d in sorted(kunlar)) or "yo'q")
+                   + "\n\nQo'shish: /royxat 28.12.2026\nOlib tashlash: /royxat 28.12.2026 yoq")
 
 
 @dp.message(Command("vnesenie"))

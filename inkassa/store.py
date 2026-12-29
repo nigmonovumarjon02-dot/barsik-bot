@@ -104,8 +104,9 @@ def set_meta(key: str, value: str) -> None:
 
 
 def yopiq_yukla() -> dict:
-    """Vaqtincha yopiq filiallarni (va vnesenie ayirilmaydigan kunlarni) bazadan yuklaydi."""
+    """Vaqtincha yopiq filiallarni (va vnesenie / faqat-ro'yxat kunlarini) bazadan yuklaydi."""
     vn_yukla()
+    faqat_yukla()
     from . import logic
     v = get_meta("yopiq")
     if v:
@@ -124,6 +125,19 @@ def vn_yukla() -> set:
         logic.VNESENIE_YOQ.clear()
         logic.VNESENIE_YOQ.update(date.fromisoformat(x) for x in v.split(",") if x and x != "-")
     return logic.VNESENIE_YOQ
+
+
+def faqat_yukla() -> set:
+    from . import logic
+    v = get_meta("faqat")
+    if v:
+        logic.FAQAT_ROYXAT.clear()
+        logic.FAQAT_ROYXAT.update(date.fromisoformat(x) for x in v.split(",") if x and x != "-")
+    return logic.FAQAT_ROYXAT
+
+
+def faqat_saqla(kunlar: set) -> None:
+    set_meta("faqat", ",".join(sorted(d.isoformat() for d in kunlar)) or "-")
 
 
 def vn_saqla(kunlar: set) -> None:
