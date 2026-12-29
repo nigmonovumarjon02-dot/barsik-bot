@@ -157,6 +157,7 @@ class Sorov:
     qoshish: list[tuple[date, str, int | None]] = field(default_factory=list)
     itogo: int | None = None
     yoq_qator: list[str] = field(default_factory=list)       # yoq[i] qaysi qatordan olingan
+    yoq_sana: list = field(default_factory=list)             # yoq[i] qatoridagi sana (yo'q bo'lsa None)
     qoshish_qator: list[str] = field(default_factory=list)   # qoshish[i] qaysi qatordan olingan
     oqilmadi: list[str] = field(default_factory=list)        # tushunilmagan qatorlar
     boshqa: list[str] = field(default_factory=list)          # hech qoidaga tushmagan (faqat-ro'yxat kunlarida filial nomi)
@@ -203,8 +204,14 @@ def parse_xabar(matn: str, sorov: Sorov | None = None) -> Sorov:
         m = re.match(r"^(.+?)\s+(иук|иок|yoq|yuq|нет)[.!]?$", low)
         if m:
             nom = line[: len(line) - len(line.split()[-1])].strip()
-            nom = re.sub(r"^" + SANA_RE + r"\s+", "", nom)   # «14.12.26 Фестиваль йук» -> «Фестиваль»
+            dm = re.match(r"^" + SANA_RE + r"\s+", nom)
+            try:
+                yd = _sana(dm.group(1)) if dm else None
+            except ValueError:
+                yd = None
+            nom = nom[dm.end():] if dm else nom   # «14.12.26 Фестиваль йук» -> «Фестиваль» (sana alohida)
             s.yoq.append(nom)
+            s.yoq_sana.append(yd)
             s.yoq_qator.append(xom.strip())
             continue
         # «Келес кушилади 1 500 000» -> «Келес 1 500 000 кушилади» (summa so'zdan keyin yozilgan bo'lsa)
@@ -438,9 +445,13 @@ def tayyorla(sorov: Sorov, reports: Path) -> Reja:
     kutilgan: list[tuple] = []   # asosiy qismda topilmagan «йук» — qo'shilganlardan qidiriladi
     for i, nom in enumerate(sorov.yoq):
         xom = sorov.yoq_qator[i] if i < len(sorov.yoq_qator) else f"{nom} йук"
+        yd = sorov.yoq_sana[i] if i < len(sorov.yoq_sana) else None
+        if yd and yd != d:
+            kutilgan.append((nom, xom, yd))   # boshqa sana — faqat o'sha sanadagi qo'shilgan qator o'chadi
+            continue
         top = find_branch(nom, hammasi) or find_branch(nom, sorted(yopiq_nomlar))
         if not top:
-            kutilgan.append((nom, xom))
+            kutilgan.append((nom, xom, yd))
             continue
         if len(top) != 1:
             oqilmadi.append((xom, "filial topilmadi" if not top else "aniq emas: " + ", ".join(top)))
@@ -477,13 +488,20 @@ def tayyorla(sorov: Sorov, reports: Path) -> Reja:
             kechagidan.remove(t)
 
     # «йук» qo'shilgan qatorga tegishli bo'lsa (masalan oldin «12.12 Сити Молл 1 кушилади» yozilgan) — o'chiramiz
-    for nom, xom in kutilgan:
-        top = find_branch(nom, sorted({q[1] for q in qosh}))
+    for nom, xom, yd in kutilgan:
+        mos = lambda q: yd is None or q[0] == f"{yd:%d.%m.%Y}"
+        top = find_branch(nom, sorted({q[1] for q in qosh if mos(q)}))
         if len(top) == 1:
-            qosh = [q for q in qosh if q[1] != top[0]]
-            if top[0] not in ochir:
-                ochir.append(top[0])
+            qosh = [q for q in qosh if not (q[1] == top[0] and mos(q))]
+            belgi = f"{yd:%d.%m} {top[0]}" if yd else top[0]
+            if belgi not in ochir:
+                ochir.append(belgi)
             eslat(nom, top[0])
+            continue
+        if yd and yd != d:
+            top2 = find_branch(nom, sorted({q[1] for q in qosh} | {r[1] for r in bugun}))
+            oqilmadi.append((xom, f"{yd:%d.%m} sanasida bunday qo'shilgan qator yo'q" if top2 else "filial topilmadi"))
+            continue
         elif faqat and not top and find_branch(nom, sorted({r[1] for r in bugun})):
             continue   # ro'yxatda yo'q filialga «йук» — baribir faylga tushmaydi
         else:
@@ -599,14 +617,30 @@ def faylni_tuzat(path: Path, sorov: Sorov, reports: Path, chiqish: Path) -> Tuza
         except (ValueError, IndexError):
             continue
     ochir, oqilmadi, qosh = [], [], []
+    def kuni(r):
+        try:
+            return _sana(str(r[0])[:10]) if not isinstance(r[0], date) else r[0]
+        except (ValueError, IndexError):
+            return None
     for i, nom in enumerate(sorov.yoq):
         xom = sorov.yoq_qator[i] if i < len(sorov.yoq_qator) else f"{nom} йук"
-        top = find_branch(nom, nomlar)
+        yd = sorov.yoq_sana[i] if i < len(sorov.yoq_sana) else None
+        # sana yozilgan bo'lsa — faqat o'sha sanadagi qator; yozilmasa — fayl kunidagi (bo'lmasa — hammasi)
+        tanla = (lambda r, yd=yd: kuni(r) == yd) if yd else None
+        top = find_branch(nom, sorted({r[1] for r in rows if (tanla is None or tanla(r))}))
         if len(top) != 1:
-            oqilmadi.append((xom, "faylda topilmadi" if not top else "aniq emas: " + ", ".join(top)))
-        elif top[0] not in ochir:
-            ochir.append(top[0])
-    rows = [r for r in rows if r[1] not in ochir]
+            sabab = (f"faylda {yd:%d.%m} sanasida topilmadi" if yd else "faylda topilmadi") if not top \
+                else "aniq emas: " + ", ".join(top)
+            oqilmadi.append((xom, sabab))
+            continue
+        t = top[0]
+        if tanla is None:
+            kun_q = [r for r in rows if r[1] == t and kuni(r) == fayl_sana]
+            tanla = (lambda r: kuni(r) == fayl_sana) if kun_q else (lambda r: True)
+        oldin = len(rows)
+        rows = [r for r in rows if not (r[1] == t and tanla(r))]
+        if len(rows) < oldin:
+            ochir.append(f"{yd:%d.%m} {t}" if yd else t)
     for i, (qd, nom, summa) in enumerate(sorov.qoshish):
         qd = qd or fayl_sana
         xom = sorov.qoshish_qator[i] if i < len(sorov.qoshish_qator) else f"{nom} кушилади"
