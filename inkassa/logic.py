@@ -301,7 +301,7 @@ class Reja:
     def natija_soni(self, kechagini_qosh: bool = True) -> tuple[int, int, int]:
         """(filiallar, hujjatlar, summa) — tasdiqlansa nima chiqadi."""
         kech = [t for t in self.kech_tanlangan if t not in self.ochiriladi] if kechagini_qosh else []
-        fil = self.filiallar + len(kech) - len(self.ochiriladi)
+        fil = filiallar_soni([r for r in self.rows if r[1] not in self.ochiriladi]) + len(kech)
         summa = sum(r[4] for r in self.rows if r[1] not in self.ochiriladi) + sum(r[4] for r in self.qoshiladi)
         return fil, fil + len(self.qoshiladi), summa
 
@@ -416,11 +416,13 @@ def tayyorla(sorov: Sorov, reports: Path) -> Reja:
                 and bez_s(nom) != bez_s(re.sub(r"^\s*[SsСс]\s+mini\s+", "", name_part(t), flags=re.I)):
             taxmin.append(f"«{nom}» → {t}")
 
+    kutilgan: list[tuple] = []   # asosiy qismda topilmagan «йук» — qo'shilganlardan qidiriladi
     for i, nom in enumerate(sorov.yoq):
         xom = sorov.yoq_qator[i] if i < len(sorov.yoq_qator) else f"{nom} йук"
         top = find_branch(nom, hammasi) or find_branch(nom, sorted(yopiq_nomlar))
-        if faqat and not top and find_branch(nom, sorted({r[1] for r in bugun})):
-            continue   # ro'yxatda yo'q filialga «йук» — baribir faylga tushmaydi
+        if not top:
+            kutilgan.append((nom, xom))
+            continue
         if len(top) != 1:
             oqilmadi.append((xom, "filial topilmadi" if not top else "aniq emas: " + ", ".join(top)))
         elif top[0] in yopiq_nomlar and top[0] not in {r[1] for r in rows}:
@@ -454,6 +456,19 @@ def tayyorla(sorov: Sorov, reports: Path) -> Reja:
         if t in kechagidan:
             kechagidan.remove(t)
 
+    # «йук» qo'shilgan qatorga tegishli bo'lsa (masalan oldin «12.12 Сити Молл 1 кушилади» yozilgan) — o'chiramiz
+    for nom, xom in kutilgan:
+        top = find_branch(nom, sorted({q[1] for q in qosh}))
+        if len(top) == 1:
+            qosh = [q for q in qosh if q[1] != top[0]]
+            if top[0] not in ochir:
+                ochir.append(top[0])
+            eslat(nom, top[0])
+        elif faqat and not top and find_branch(nom, sorted({r[1] for r in bugun})):
+            continue   # ro'yxatda yo'q filialga «йук» — baribir faylga tushmaydi
+        else:
+            oqilmadi.append((xom, "filial topilmadi" if not top else "aniq emas: " + ", ".join(top)))
+    vnesenie = [v for v in vnesenie if v[0] not in ochir or v[0] in {r[1] for r in rows}]
     ichida = {r[1] for r in rows}
     vnesenie = [v for v in vn_bugun if v[0] not in ochir and v[0] in ichida] + vnesenie
     return Reja(d, rows, filiallar_soni(rows), kechagi, kechagidan, ochir, qosh, ogoh, firma, schet, doimiy,
