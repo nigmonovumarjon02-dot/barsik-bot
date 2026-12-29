@@ -70,6 +70,23 @@ SALOM = {"ассалому", "алайкум", "алейкум", "салом", "
          "добрый", "день", "рахмат", "спасибо", "raxmat", "rahmat", "хоп", "ok", "ок"}
 
 
+def nom_raqam_tuzat(nom: str, summa: int | None, nomlar: list[str]) -> tuple[str, int | None]:
+    """«Янги Куйлюк 5 кушилади 305 931» summasi «5 305 931» bo'lib o'qilgan bo'lishi mumkin:
+    filial nomi raqam bilan tugasa («... Куйлюк 5») va shu nom aniq mos kelsa, raqamni nomga qaytaramiz."""
+    if summa is None or summa < 0:
+        return nom, summa
+    bez = lambda x: norm(re.sub(r"^\s*([SsСс]\s+)?(mini\s+)?", "", x, flags=re.I))
+    aniq = lambda n: any(bez(name_part(t)) == bez(n) or norm(t) == norm(n) for t in nomlar)
+    if aniq(nom):
+        return nom, summa
+    s = str(summa)
+    for k in (1, 2, 3):
+        bosh, qolgan = s[:k], s[k:]
+        if len(qolgan) >= 3 and len(qolgan) % 3 == 0 and aniq(f"{nom} {bosh}"):
+            return f"{nom} {bosh}", int(qolgan)
+    return nom, summa
+
+
 def royxat_nomi(xom: str) -> str:
     """«• 28.12 W012 S Ганга 5 000 000 so'm» -> «W012 S Ганга»"""
     t = re.sub(r"^[\s•·●▪►>*\-–—\d.)]*(?=\D)", "", xom.strip()) if re.match(r"^\s*\d+[.)]\s", xom) else xom
@@ -159,6 +176,8 @@ def _sana(s: str) -> date:
     return r if r <= bugun + timedelta(days=1) else date(bugun.year - 1, m, d)
 
 
+# Summa: «6 170 000», «6.170.000», «6170000» — nom oxiridagi raqam («Сити Молл 1», «Карасу 6») qo'shilib ketmaydi
+SUMMA_RE = r"[-−–]?\s?(?:\d{1,3}(?:[\s.,]\d{3})+|\d{4,})"
 SANA_RE = r"(\d{1,2}[.,/-]+\d{1,2}(?:[.,/-]+\d{2,4})?)"   # 14.12.26, 14,12,26, 20,.12.2026, 18.12
 
 
@@ -189,7 +208,7 @@ def parse_xabar(matn: str, sorov: Sorov | None = None) -> Sorov:
             s.yoq_qator.append(xom.strip())
             continue
         # «Келес кушилади 1 500 000» -> «Келес 1 500 000 кушилади» (summa so'zdan keyin yozilgan bo'lsa)
-        ks = re.match(r"^(.*?)\s+(кушилади|кушилсин|qoshiladi|qo'shiladi)[.!]?\s+([-−–]?\s?\d[\d\s.,]*\d)\s*(so'm|сум|сўм)?$",
+        ks = re.match(r"^(.*?)\s+(кушилади|кушилсин|qoshiladi|qo'shiladi)[.!]?\s+(" + SUMMA_RE + r")\s*(so'm|сум|сўм)?$",
                       line, flags=re.I)
         if ks and len(re.sub(r"\D", "", ks.group(3))) >= 4:
             line = f"{ks.group(1)} {ks.group(3)} {ks.group(2)}"
@@ -205,7 +224,7 @@ def parse_xabar(matn: str, sorov: Sorov | None = None) -> Sorov:
                 s.oqilmadi.append(xom.strip())
                 continue
             rest = m.group(2).strip()
-            sm = re.search(r"\s([-−–]?\s?\d[\d.\s,]*\d|[-−–]?\d)$", rest)
+            sm = re.search(r"\s(" + SUMMA_RE + r")$", rest)
             summa = None
             if sm and len(re.sub(r"\D", "", sm.group(1))) >= 4:
                 summa = int(re.sub(r"\D", "", sm.group(1)))
@@ -440,6 +459,7 @@ def tayyorla(sorov: Sorov, reports: Path) -> Reja:
         manba = load_report(qp, vn_q) if qp.exists() else []
         # O'sha kun reporti + bugungi report + kechagidan yo'q bo'lganlar (masalan «25.12 Келес кушилади»:
         # Келес bugungi reportda yo'q, kechagida bor edi — 0 bilan qo'shiladi va alohida so'ralmaydi)
+        nom, summa = nom_raqam_tuzat(nom, summa, sorted({r[1] for r in manba} | {r[1] for r in bugun}))
         top = find_branch(nom, sorted({r[1] for r in manba} | {r[1] for r in bugun} | set(kechagidan)))
         if len(top) != 1:
             oqilmadi.append((xom, "filial topilmadi" if not top else "aniq emas: " + ", ".join(top)))
@@ -597,6 +617,7 @@ def faylni_tuzat(path: Path, sorov: Sorov, reports: Path, chiqish: Path) -> Tuza
         manba = load_report(qp) if qp.exists() else []
         kp = report_path(reports, qd - timedelta(days=1))
         kecha = {r[1] for r in load_report(kp)} if kp.exists() else set()
+        nom, summa = nom_raqam_tuzat(nom, summa, sorted({r[1] for r in manba} | set(nomlar)))
         top = find_branch(nom, sorted({r[1] for r in manba} | set(nomlar) | set(ochir))) \
             or find_branch(nom, sorted(kecha))   # kechagida bor, o'sha kuni yo'q — 0 bilan
         if len(top) != 1:
