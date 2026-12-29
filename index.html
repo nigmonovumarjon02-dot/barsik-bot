@@ -914,7 +914,7 @@ function loadAdm(){api('admin/users').then(d=>{AD=d;drawAdm()}).catch(e=>toast(e
 const pad2=n=>String(n).padStart(2,'0');
 function seenTxt(u){if(u.online)return '<span class="onl"><i></i>В сети</span>';if(!u.seen)return `<span class="offl">Был(а): ${esc(u.last||'давно')}</span>`;
   const d=new Date(u.seen*1000),n=new Date(),hm=pad2(d.getHours())+':'+pad2(d.getMinutes()),day=x=>x.toDateString(),y=new Date(n-864e5);
-  const mins=Math.floor((n-d)/6e4);const w=mins<60?(mins<1?'только что':mins+' мин. назад'):day(d)===day(n)?'сегодня в '+hm:day(d)===day(y)?'вчера в '+hm:pad2(d.getDate())+'.'+pad2(d.getMonth()+1)+' в '+hm;
+  const mins=Math.floor((n-d)/6e4);const w=(day(d)===day(n)?'сегодня в '+hm:day(d)===day(y)?'вчера в '+hm:pad2(d.getDate())+'.'+pad2(d.getMonth()+1)+' в '+hm)+(mins<60?' ('+(mins<1?'только что':mins+' мин. назад')+')':'');
   return `<span class="offl">Был(а) в сети ${w}</span>`}
 function uRow(u,fullr){const act=u.status==='approved'?`<button class="btn ghost" data-act="reject" data-id="${u.id}">Отклонить</button>`:u.status==='pending'||u.status==='rejected'?`<button class="btn acc" data-act="approve" data-id="${u.id}">Дать доступ</button>${u.status==='pending'?`<button class="btn ghost" data-act="reject" data-id="${u.id}">Отклонить</button>`:''}`:'';
   return `<div class="u"><div class="h"><b>${esc(u.name||u.tg||'—')}</b><span class="st-chip ${u.status}">${STN[u.status]||u.status}</span></div>
