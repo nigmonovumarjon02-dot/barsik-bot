@@ -119,8 +119,8 @@ details.acc summary::-webkit-details-marker{display:none}
 details.acc summary::after{content:"▾";margin-left:auto;color:#7db8ff;transition:transform .2s}
 details.acc[open] summary::after{transform:rotate(180deg)}
 details.acc ul{margin:0;padding:0 14px 12px 32px;color:#dce8f8}details.acc li{margin:5px 0;font-family:"PT Serif",serif;font-size:16px}
-.wgrid{display:grid;grid-template-columns:1fr 1fr;gap:6px;padding:0 12px 12px}
-.wgrid div{background:#ffffff0d;border-radius:10px;padding:7px 9px}.wgrid b{display:block;font-family:"PT Serif",serif;font-size:16px;color:#fff;font-weight:700}.wgrid small{color:#9fb4d1;font-size:12.5px}
+.wgrid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px;padding:0 12px 12px}
+.wgrid div{background:#ffffff0d;border-radius:10px;padding:7px 9px;min-width:0}.wgrid b{display:block;font-family:"PT Serif",serif;font-size:16px;color:#fff;font-weight:700;overflow-wrap:anywhere;hyphens:auto;-webkit-hyphens:auto}.wgrid b.lng{font-size:14px}.wgrid small{color:#9fb4d1;font-size:12.5px}
 .recw{text-align:center;margin:22px 0 6px}
 .ringw{position:relative;width:170px;height:170px;margin:0 auto}
 .pr{position:absolute;inset:0;transform:rotate(-90deg)}
@@ -824,7 +824,7 @@ function renderSpeak(){const T=topicToday(),d=new Date();
    <h2 class="tq">${esc(T.q)}</h2><p class="tuz" id="tuz"><button id="tuzB">Показать перевод</button></p>
    <div class="tip">💡 <b>Совет:</b> ${esc(T.tip)}</div>
    <details class="acc"><summary>💬 Идеи для ответа</summary><ul>${T.i.map(x=>`<li>${esc(x)}</li>`).join('')}</ul></details>
-   <details class="acc"><summary>📚 Слова для ответа · ${T.w.length}</summary><div class="wgrid">${T.w.map(w=>`<div><b>${esc(w[0])}</b><small>${esc(w[1])}</small></div>`).join('')}</div></details>`;
+   <details class="acc"><summary>📚 Слова для ответа · ${T.w.length}</summary><div class="wgrid">${T.w.map(w=>`<div><b lang="ru"${w[0].length>13?' class="lng"':''}>${esc(w[0])}</b><small>${esc(w[1])}</small></div>`).join('')}</div></details>`;
   $('tuzB').onclick=()=>{$('tuz').textContent=T.uz};
   if(!rec.blob&&!rec.on)idleUI()}
 /* yozish */
